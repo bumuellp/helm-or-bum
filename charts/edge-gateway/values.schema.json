@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["domain", "securityNamespace", "traefikNamespace"],
+  "properties": {
+    "global": { "type": "object" },
+    "bum-common": { "type": "object" },
+    "domain": { "type": "string", "minLength": 1 },
+    "securityNamespace": { "type": "string", "minLength": 1 },
+    "traefikNamespace": { "type": "string", "minLength": 1 },
+    "traefik": {
+      "type": "object",
+      "properties": {
+        "helmChartConfig": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+            "allowCrossNamespace": { "type": "boolean" },
+            "crowdsecPluginVersion": { "type": "string" },
+            "crowdsecKeySecretName": { "type": "string" }
+          }
+        },
+        "middlewares": { "type": "object" },
+        "tlsStore": { "type": "object" }
+      }
+    },
+    "certManager": {
+      "type": "object",
+      "properties": {
+        "helmCharts": { "type": "object" },
+        "clusterIssuer": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "name": { "type": "string" },
+            "email": { "type": "string" },
+            "server": { "type": "string" },
+            "privateKeySecretName": { "type": "string" },
+            "solver": {
+              "type": "object",
+              "properties": {
+                "type": { "type": "string", "enum": ["dns01Webhook", "http01"] },
+                "http01IngressClass": { "type": "string" },
+                "dns01Webhook": { "type": "object" }
+              }
+            }
+          }
+        },
+        "wildcardCertificate": { "type": "object" }
+      }
+    },
+    "authelia": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "subdomain": { "type": "string" },
+        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "image": { "type": "object" },
+        "timezone": { "type": "string" },
+        "secretName": { "type": "string" },
+        "usersSecretName": { "type": "string" },
+        "storageSize": { "type": "string" },
+        "storageClassName": { "type": "string" },
+        "ingressRoute": { "type": "object" },
+        "sqliteBackup": { "type": "object" },
+        "resources": { "type": "object" },
+        "configOverride": { "type": "string" }
+      }
+    },
+    "crowdsec": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "enrollInstanceName": { "type": "string" },
+        "supplementalGroups": { "type": "array", "items": { "type": "integer" } },
+        "logDir": { "type": "string" },
+        "image": { "type": "object" },
+        "collections": { "type": "string" },
+        "parsers": { "type": "string" },
+        "secretName": { "type": "string" },
+        "storageSize": { "type": "string" },
+        "storageClassName": { "type": "string" },
+        "resources": { "type": "object" },
+        "acquisYaml": { "type": "string" }
+      }
+    },
+    "crowdsecBouncer": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "image": { "type": "object" },
+        "secretName": { "type": "string" },
+        "bouncerKeySecretKey": { "type": "string" },
+        "resources": { "type": "object" }
+      }
+    },
+    "endlessh": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "image": { "type": "object" },
+        "hostPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "containerPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "msDelay": { "type": "integer", "minimum": 1 },
+        "resources": { "type": "object" }
+      }
+    }
+  }
+}

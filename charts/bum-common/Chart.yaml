@@ -1,0 +1,16 @@
+apiVersion: v2
+name: bum-common
+description: Shared Helm library chart encoding baseline Kubernetes hardening, scheduling, labels, resources, probes, Traefik IngressRoute, and SQLite PreBackupPod helpers.
+type: library
+version: 0.1.0
+maintainers:
+  - name: bumuellp
+    url: https://github.com/bumuellp
+home: https://github.com/bumuellp/helm-or-bum
+sources:
+  - https://github.com/bumuellp/helm-or-bum
+keywords:
+  - library
+  - security
+  - hardening
+  - kubernetes

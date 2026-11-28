@@ -1,50 +1,98 @@
-# boilerbum
+# helm-or-bum
 
-[![CI](https://github.com/bumuellp/boilerbum/actions/workflows/ci.yml/badge.svg)](https://github.com/bumuellp/boilerbum/actions/workflows/ci.yml)
-[![Renovate](https://img.shields.io/badge/renovate-enabled-brightgreen.svg)](https://github.com/bumuellp/.github)
+[![CI](https://github.com/bumuellp/helm-or-bum/actions/workflows/ci.yml/badge.svg)](https://github.com/bumuellp/helm-or-bum/actions/workflows/ci.yml)
+[![Helm CI](https://github.com/bumuellp/helm-or-bum/actions/workflows/helm-ci.yml/badge.svg)](https://github.com/bumuellp/helm-or-bum/actions/workflows/helm-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-Opinionated starter template for new repositories under `@bumuellp`, featuring centralized Renovate updates, containerized quality gates, single-source reusable CI, and automated template synchronization.
+Hardened, reusable Kubernetes Helm chart collection published as OCI artifacts to `oci://ghcr.io/bumuellp/charts`.
+
+Designed to pair cleanly with Kustomize (`helmCharts:` + `--enable-helm`), ArgoCD, Flux, or K3s `HelmChart` CRDs while preserving shift-left `kubeconform`, `kube-score`, and `trivy` compliance.
 
 ---
 
-## 🚀 Features
+## Chart Catalog
 
-- **Single-Source CI**: Invokes the centralized reusable workflow from [`bumuellp/lights-camera-bum-action`](https://github.com/bumuellp/lights-camera-bum-action) pinned by immutable commit SHA.
-- **Centralized Renovate**: Extends presets from [`bumuellp/.github:renovate-config`](https://github.com/bumuellp/.github) for vulnerability alerts, cooldown schedules, and grouped updates.
-- **Pre-Commit Quality Gates**: Validates formatting, commits, secrets, and security via [`bumuellp/cabumtain-hook`](https://github.com/bumuellp/cabumtain-hook), TruffleHog, and Prettier.
-- **Trivy Security Scanning**: Preconfigured [`trivy.yaml`](trivy.yaml) for vulnerability, secret, misconfiguration, and license scans.
-- **Automated Template Sync**: Downstream repositories automatically receive weekly PRs whenever `boilerbum` updates via `actions-template-sync`.
-- **Environment Consistency**: Normalized line endings (`.gitattributes`) and formatting standards (`.editorconfig`).
+| Chart | Type | Version | Purpose |
+|---|---|---|---|
+| [`bum-common`](charts/bum-common) | Library | `0.1.0` | Shared naming, labels, node-role scheduling, hardened security contexts, resource defaults, probes, Traefik `IngressRoute`, SQLite `PreBackupPod`, and scoped `kube-score/ignore` helpers. |
+| [`bum-app`](charts/bum-app) | Application | `0.1.0` | Universal hardened workload (`Deployment`/`StatefulSet`/`DaemonSet`), `Service`, `PVC`, `ConfigMap`, Traefik `IngressRoute` profiles, AMD ROCm GPU mounts, and K8up SQLite `PreBackupPod` hooks. |
+| [`zero-trust-namespace`](charts/zero-trust-namespace) | Application | `0.1.0` | Multi-tier `Namespace` Pod Security Admission (`enforce`/`audit`/`warn`), zero-trust `NetworkPolicy` baselines, and K8up backup `Schedule` CRDs. |
+| [`backup-bridge`](charts/backup-bridge) | Application | `0.1.0` | Hardened Rclone Restic HTTP bridge + `NetworkPolicy` + optional pinned K8up operator `HelmChart` CRD. |
+| [`edge-gateway`](charts/edge-gateway) | Application | `0.1.0` | Domain-parameterized Traefik `TLSStore`/Middlewares, Cert-Manager `ClusterIssuer` + wildcard `Certificate`, Authelia SSO, CrowdSec LAPI + Firewall Bouncer, and Endlessh. |
+| [`observability-lite`](charts/observability-lite) | Application | `0.1.0` | Lean, hardened Prometheus, Grafana, Loki, Vector, Node Exporter, and optional AMDGPU Exporter stack. |
 
 ---
 
-## 🛠 Usage
+## Built-In Hardening Defaults
 
-### 1. Create a repository from this template
+Every application chart enforces baseline pod and container hardening automatically:
 
-Using the GitHub CLI:
+- `automountServiceAccountToken: false` (unless explicit RBAC access is required, e.g. Vector)
+- `runAsNonRoot: true` (default UID/GID `1000`), `seccompProfile.type: RuntimeDefault`
+- `readOnlyRootFilesystem: true` with bounded `/tmp` `emptyDir`
+- `allowPrivilegeEscalation: false`, `capabilities.drop: ["ALL"]`
+- Mandatory `cpu`, `memory`, and `ephemeral-storage` requests & limits
+- Scoped `kube-score/ignore` computation strictly for benign topology/non-root UID checks (privileged or writable deviations require explicit opt-in)
 
-```bash
-gh repo create my-new-repo --template bumuellp/boilerbum --public --clone
+---
+
+## Consuming Charts from OCI (`ghcr.io`)
+
+### Option A: Kustomize `helmCharts:` Inflator (Preserves Shift-Left CI)
+
+```yaml
+# k8s/apps/my-service/kustomization.yaml
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+helmCharts:
+  - name: bum-app
+    repo: oci://ghcr.io/bumuellp/charts
+    version: 0.1.0
+    releaseName: my-service
+    namespace: apps
+    valuesFile: values.yaml
 ```
 
-Or click the **Use this template** button on GitHub.
-
-### 2. Configure code owners
-
-Create or update `.github/CODEOWNERS` with your GitHub handle so Renovate automatically assigns and requests reviews on dependency PRs:
+Render locally or in CI with:
 
 ```bash
-echo "* @<your-github-handle>" > .github/CODEOWNERS
+kustomize build --enable-helm k8s/apps/my-service
 ```
 
-### 3. Set up local pre-commit hooks
+### Option B: ArgoCD `Application`
+
+```yaml
+spec:
+  source:
+    repoURL: ghcr.io/bumuellp/charts
+    chart: bum-app
+    targetRevision: 0.1.0
+```
+
+### Option C: K3s `HelmChart` CRD
+
+```yaml
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: my-service
+  namespace: kube-system
+spec:
+  chart: oci://ghcr.io/bumuellp/charts/bum-app
+  version: 0.1.0
+  targetNamespace: apps
+  createNamespace: true
+  valuesContent: |-
+    image:
+      repository: ghcr.io/example/api-service
+      tag: "1.4.2"
+```
+
+---
+
+## Local Validation
 
 ```bash
-pre-commit install --hook-type pre-commit --hook-type commit-msg
+bash scripts/lint-and-test.sh
+bash scripts/audit-charts.sh
 ```
-
-### 4. Exclude downstream files from template syncing
-
-Add repository-specific files to [`.templatesyncignore`](.templatesyncignore) to prevent upstream template sync PRs from overwriting local modifications.

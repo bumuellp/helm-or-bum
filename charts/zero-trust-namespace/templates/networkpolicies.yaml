@@ -1,0 +1,140 @@
+{{- $namespaces := default (dict) .Values.namespaces -}}
+{{- range $nsName := keys $namespaces | sortAlpha }}
+{{- $ns := default (dict) (index $namespaces $nsName) }}
+{{- $denyIngress := $.Values.defaults.defaultDenyIngress }}
+{{- if and (hasKey $ns "defaultDenyIngress") (not (kindIs "invalid" $ns.defaultDenyIngress)) }}{{- $denyIngress = $ns.defaultDenyIngress }}{{- end }}
+{{- $denyEgress := $.Values.defaults.defaultDenyEgress }}
+{{- if and (hasKey $ns "defaultDenyEgress") (not (kindIs "invalid" $ns.defaultDenyEgress)) }}{{- $denyEgress = $ns.defaultDenyEgress }}{{- end }}
+{{- $allowDns := $.Values.defaults.allowDnsEgress }}
+{{- if and (hasKey $ns "allowDnsEgress") (not (kindIs "invalid" $ns.allowDnsEgress)) }}{{- $allowDns = $ns.allowDnsEgress }}{{- end }}
+{{- $dnsNs := $.Values.defaults.dnsNamespace }}
+{{- if and (hasKey $ns "dnsNamespace") (not (kindIs "invalid" $ns.dnsNamespace)) }}{{- $dnsNs = $ns.dnsNamespace }}{{- end }}
+{{- $dnsLabels := $.Values.defaults.dnsPodLabels }}
+{{- if and (hasKey $ns "dnsPodLabels") (not (kindIs "invalid" $ns.dnsPodLabels)) }}{{- $dnsLabels = $ns.dnsPodLabels }}{{- end }}
+{{- $allowEgress := $.Values.defaults.defaultAllowEgress }}
+{{- if and (hasKey $ns "defaultAllowEgress") (not (kindIs "invalid" $ns.defaultAllowEgress)) }}{{- $allowEgress = $ns.defaultAllowEgress }}{{- end }}
+{{- $allowSame := $.Values.defaults.allowSameNamespace }}
+{{- if and (hasKey $ns "allowSameNamespace") (not (kindIs "invalid" $ns.allowSameNamespace)) }}{{- $allowSame = $ns.allowSameNamespace }}{{- end }}
+{{- $allowTraefik := $.Values.defaults.allowTraefik }}
+{{- if and (hasKey $ns "allowTraefik") (not (kindIs "invalid" $ns.allowTraefik)) }}{{- $allowTraefik = $ns.allowTraefik }}{{- end }}
+{{- $allowProm := $.Values.defaults.allowPrometheus }}
+{{- if and (hasKey $ns "allowPrometheus") (not (kindIs "invalid" $ns.allowPrometheus)) }}{{- $allowProm = $ns.allowPrometheus }}{{- end }}
+{{- $traefikNs := $.Values.defaults.traefikNamespace }}
+{{- if and (hasKey $ns "traefikNamespace") (not (kindIs "invalid" $ns.traefikNamespace)) }}{{- $traefikNs = $ns.traefikNamespace }}{{- end }}
+{{- $traefikLabels := $.Values.defaults.traefikPodLabels }}
+{{- if and (hasKey $ns "traefikPodLabels") (not (kindIs "invalid" $ns.traefikPodLabels)) }}{{- $traefikLabels = $ns.traefikPodLabels }}{{- end }}
+{{- $promNs := $.Values.defaults.prometheusNamespace }}
+{{- if and (hasKey $ns "prometheusNamespace") (not (kindIs "invalid" $ns.prometheusNamespace)) }}{{- $promNs = $ns.prometheusNamespace }}{{- end }}
+{{- $promLabels := $.Values.defaults.prometheusPodLabels }}
+{{- if and (hasKey $ns "prometheusPodLabels") (not (kindIs "invalid" $ns.prometheusPodLabels)) }}{{- $promLabels = $ns.prometheusPodLabels }}{{- end }}
+{{- if $denyIngress }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: {{ $nsName }}
+  labels:
+{{ include "bum-common.labels" (dict "context" $ "name" "default-deny-ingress") | indent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+{{- end }}
+{{- if $allowEgress }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-allow-egress
+  namespace: {{ $nsName }}
+  labels:
+{{ include "bum-common.labels" (dict "context" $ "name" "default-allow-egress") | indent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - {}
+{{- else if $denyEgress }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-egress
+  namespace: {{ $nsName }}
+  labels:
+{{ include "bum-common.labels" (dict "context" $ "name" "default-deny-egress") | indent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Egress
+  {{- if or $allowDns $ns.extraEgressRules }}
+  egress:
+    {{- if $allowDns }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $dnsNs }}
+          {{- if $dnsLabels }}
+          podSelector:
+            matchLabels:
+{{ toYaml $dnsLabels | indent 14 }}
+          {{- end }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- end }}
+    {{- with $ns.extraEgressRules }}
+{{ toYaml . | indent 4 }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- if or $allowSame $allowTraefik $allowProm $ns.extraIngressRules }}
+{{- $ingName := printf "allow-ingress-%s" $nsName | trunc 63 | trimSuffix "-" }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $ingName }}
+  namespace: {{ $nsName }}
+  labels:
+{{ include "bum-common.labels" (dict "context" $ "name" $ingName) | indent 4 }}
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+  ingress:
+    {{- if $allowSame }}
+    - from:
+        - podSelector: {}
+    {{- end }}
+    {{- if $allowTraefik }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $traefikNs }}
+          {{- if $traefikLabels }}
+          podSelector:
+            matchLabels:
+{{ toYaml $traefikLabels | indent 14 }}
+          {{- end }}
+    {{- end }}
+    {{- if $allowProm }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $promNs }}
+          {{- if $promLabels }}
+          podSelector:
+            matchLabels:
+{{ toYaml $promLabels | indent 14 }}
+          {{- end }}
+    {{- end }}
+    {{- with $ns.extraIngressRules }}
+{{ toYaml . | indent 4 }}
+    {{- end }}
+{{- end }}
+{{- end }}

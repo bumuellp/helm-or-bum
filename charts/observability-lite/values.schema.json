@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": { "type": "object" },
+    "bum-common": { "type": "object" },
+    "namespaceOverride": { "type": "string" },
+    "prometheus": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "image": { "type": "object" },
+        "scrapeInterval": { "type": "string" },
+        "evaluationInterval": { "type": "string" },
+        "retentionTime": { "type": "string" },
+        "storageSize": { "type": "string" },
+        "storageClassName": { "type": "string" },
+        "resources": { "type": "object" },
+        "extraScrapeConfigs": { "type": "array" }
+      }
+    },
+    "grafana": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "image": { "type": "object" },
+        "adminUser": { "type": "string" },
+        "secretName": { "type": "string" },
+        "adminPasswordKey": { "type": "string" },
+        "storageSize": { "type": "string" },
+        "storageClassName": { "type": "string" },
+        "sqliteBackup": { "type": "object" },
+        "resources": { "type": "object" },
+        "ingressRoute": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "entryPoints": { "type": "array", "items": { "type": "string" } },
+            "host": { "type": "string" },
+            "hosts": { "type": "array", "items": { "type": "string" } },
+            "match": { "type": "string" },
+            "profile": { "type": "string", "enum": ["protected", "public-waf", "public", "custom"] },
+            "middlewareNamespace": { "type": "string" },
+            "middlewares": { "type": "array", "items": { "type": "string" } },
+            "extraMiddlewares": { "type": "array" },
+            "tls": { "type": "object" }
+          }
+        }
+      }
+    },
+    "loki": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "image": { "type": "object" },
+        "retentionPeriod": { "type": "string" },
+        "storageSize": { "type": "string" },
+        "storageClassName": { "type": "string" },
+        "resources": { "type": "object" }
+      }
+    },
+    "vector": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "lokiEndpointOverride": { "type": "string" },
+        "persistence": { "type": "object" },
+        "image": { "type": "object" },
+        "resources": { "type": "object" }
+      }
+    },
+    "nodeExporter": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "image": { "type": "object" },
+        "resources": { "type": "object" }
+      }
+    },
+    "amdgpuExporter": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "privileged": { "type": "boolean" },
+        "kubeScoreExtraIgnores": { "type": "array", "items": { "type": "string" } },
+        "image": { "type": "object" },
+        "resources": { "type": "object" }
+      }
+    }
+  }
+}

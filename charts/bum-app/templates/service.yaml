@@ -1,0 +1,53 @@
+{{- $fullname := include "bum-app.fullname" . -}}
+{{- $namespace := include "bum-common.namespace" . -}}
+{{- $svcPorts := .Values.service.ports -}}
+{{- if and (not $svcPorts) .Values.ports -}}
+  {{- $derived := list -}}
+  {{- range .Values.ports -}}
+    {{- $derived = append $derived (dict "name" .name "port" (int .containerPort) "targetPort" (int .containerPort) "protocol" (default "TCP" .protocol)) -}}
+  {{- end -}}
+  {{- $svcPorts = $derived -}}
+{{- end -}}
+{{- $isStateful := eq (default "Deployment" .Values.workload.kind) "StatefulSet" -}}
+{{- $headlessName := include "bum-app.headlessServiceName" (dict "fullname" $fullname "serviceName" .Values.workload.serviceName) -}}
+{{- $primaryIsHeadless := and $isStateful (eq $headlessName $fullname) -}}
+{{- if and (or .Values.service.enabled $primaryIsHeadless) $svcPorts }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ $namespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $fullname) | indent 4 }}
+  {{- with .Values.service.annotations }}
+  annotations:
+{{ toYaml . | indent 4 }}
+  {{- end }}
+spec:
+  {{- if $primaryIsHeadless }}
+  clusterIP: None
+  {{- else }}
+  type: {{ .Values.service.type }}
+  {{- end }}
+  selector:
+{{ include "bum-common.selectorLabels" $fullname | indent 4 }}
+  ports:
+{{ toYaml $svcPorts | indent 4 }}
+{{- end }}
+{{- if and (or $isStateful .Values.service.headless) (ne $headlessName $fullname) $svcPorts }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $headlessName }}
+  namespace: {{ $namespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $fullname) | indent 4 }}
+spec:
+  clusterIP: None
+  selector:
+{{ include "bum-common.selectorLabels" $fullname | indent 4 }}
+  ports:
+{{ toYaml $svcPorts | indent 4 }}
+{{- end }}

@@ -1,0 +1,92 @@
+suite: backup-bridge tests
+templates:
+  - templates/configmap.yaml
+  - templates/deployment.yaml
+  - templates/service.yaml
+  - templates/networkpolicy.yaml
+  - templates/k8up-operator.yaml
+tests:
+  - it: renders hardened rclone bridge with env-var credentials, 0440 secret mount, scoped egress, and pinned k8up operator
+    release:
+      name: rclone-bridge
+      namespace: kube-system
+    values:
+      - ../ci/storage-k8up-values.yaml
+    asserts:
+      - template: templates/configmap.yaml
+        isKind:
+          of: ConfigMap
+      - template: templates/deployment.yaml
+        equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - template: templates/deployment.yaml
+        equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RCLONE_USER
+            valueFrom:
+              secretKeyRef:
+                name: backup-secrets
+                key: RCLONE_RESTIC_USER
+      - template: templates/deployment.yaml
+        notContains:
+          path: spec.template.spec.containers[0].command
+          content: "--user"
+      - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.volumes
+          content:
+            name: rclone-secret
+            secret:
+              secretName: backup-secrets
+              defaultMode: 288
+              items:
+                - key: credentials.json
+                  path: credentials.json
+      - template: templates/k8up-operator.yaml
+        hasDocuments:
+          count: 2
+      - template: templates/k8up-operator.yaml
+        documentIndex: 1
+        equal:
+          path: spec.version
+          value: "4.8.2"
+      - template: templates/networkpolicy.yaml
+        isKind:
+          of: NetworkPolicy
+      - template: templates/networkpolicy.yaml
+        contains:
+          path: spec.policyTypes
+          content: Egress
+      - template: templates/networkpolicy.yaml
+        equal:
+          path: spec.egress[0].to[0].podSelector.matchLabels["k8s-app"]
+          value: kube-dns
+      - template: templates/networkpolicy.yaml
+        equal:
+          path: spec.egress[1].ports[0].port
+          value: 443
+      - template: templates/networkpolicy.yaml
+        contains:
+          path: spec.egress[1].to[0].ipBlock.except
+          content: 169.254.0.0/16
+
+  - it: denies all ingress when allowedNamespaces is empty and skips k8up operator when disabled
+    release:
+      name: rclone-bridge
+      namespace: kube-system
+    set:
+      networkPolicy.allowedNamespaces: []
+      k8upOperator.enabled: false
+    asserts:
+      - template: templates/networkpolicy.yaml
+        isNull:
+          path: spec.ingress
+      - template: templates/k8up-operator.yaml
+        hasDocuments:
+          count: 0

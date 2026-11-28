@@ -1,0 +1,142 @@
+suite: edge-gateway tests
+templates:
+  - templates/traefik-helmchartconfig.yaml
+  - templates/traefik-middlewares.yaml
+  - templates/traefik-tlsstore.yaml
+  - templates/cert-manager.yaml
+  - templates/authelia.yaml
+  - templates/crowdsec.yaml
+  - templates/crowdsec-bouncer.yaml
+  - templates/endlessh.yaml
+tests:
+  - it: renders full zero-trust edge gateway stack with Traefik fsGroup 65532, CrowdSec initContainer, and hardened workloads
+    values:
+      - ../ci/full-edge-values.yaml
+    asserts:
+      - template: templates/traefik-helmchartconfig.yaml
+        isKind:
+          of: HelmChartConfig
+      - template: templates/traefik-helmchartconfig.yaml
+        matchRegex:
+          path: spec.valuesContent
+          pattern: "fsGroup: 65532"
+      - template: templates/traefik-helmchartconfig.yaml
+        matchRegex:
+          path: spec.valuesContent
+          pattern: "defaultMode: 288"
+      - template: templates/traefik-middlewares.yaml
+        hasDocuments:
+          count: 3
+      - template: templates/traefik-tlsstore.yaml
+        isKind:
+          of: TLSStore
+      - template: templates/cert-manager.yaml
+        documentIndex: 0
+        equal:
+          path: spec.version
+          value: v1.17.2
+      - template: templates/cert-manager.yaml
+        documentIndex: 3
+        contains:
+          path: spec.dnsNames
+          content: "*.example.com"
+      - template: templates/authelia.yaml
+        documentIndex: 2
+        isKind:
+          of: Deployment
+      - template: templates/authelia.yaml
+        documentIndex: 2
+        equal:
+          path: spec.strategy.type
+          value: Recreate
+      - template: templates/authelia.yaml
+        documentIndex: 2
+        equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - template: templates/authelia.yaml
+        documentIndex: 2
+        equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - template: templates/authelia.yaml
+        documentIndex: 4
+        equal:
+          path: spec.routes[0].match
+          value: "Host(`auth.example.com`)"
+      - template: templates/authelia.yaml
+        documentIndex: 4
+        contains:
+          path: spec.routes[0].middlewares
+          content:
+            name: crowdsec-waf
+            namespace: kube-system
+      - template: templates/authelia.yaml
+        documentIndex: 5
+        isKind:
+          of: PreBackupPod
+      - template: templates/authelia.yaml
+        documentIndex: 5
+        equal:
+          path: spec.pod.spec.securityContext.runAsNonRoot
+          value: true
+      - template: templates/crowdsec.yaml
+        documentIndex: 2
+        isKind:
+          of: StatefulSet
+      - template: templates/crowdsec.yaml
+        documentIndex: 2
+        equal:
+          path: spec.template.spec.initContainers[0].name
+          value: init-crowdsec-etc
+      - template: templates/crowdsec-bouncer.yaml
+        contains:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          content: ALL
+      - template: templates/crowdsec-bouncer.yaml
+        equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - template: templates/endlessh.yaml
+        equal:
+          path: spec.template.spec.containers[0].ports[0].hostPort
+          value: 22
+
+  - it: supports http01 non-wildcard certs, authelia.configOverride, and disables crowdsec cleanly in Authelia & Traefik
+    set:
+      certManager.clusterIssuer.solver.type: http01
+      traefik.helmChartConfig.enabled: true
+      crowdsec.enabled: false
+      authelia.enabled: true
+      authelia.configOverride: |
+        theme: light
+    asserts:
+      - template: templates/traefik-middlewares.yaml
+        hasDocuments:
+          count: 2
+      - template: templates/traefik-helmchartconfig.yaml
+        notMatchRegex:
+          path: spec.valuesContent
+          pattern: "crowdsec-bouncer-key"
+      - template: templates/authelia.yaml
+        documentIndex: 0
+        matchRegex:
+          path: data["configuration.yml"]
+          pattern: "theme: light"
+      - template: templates/authelia.yaml
+        documentIndex: 4
+        notContains:
+          path: spec.routes[0].middlewares
+          content:
+            name: crowdsec-waf
+            namespace: kube-system
+      - template: templates/cert-manager.yaml
+        documentIndex: 0
+        equal:
+          path: spec.acme.solvers[0].http01.ingress.ingressClassName
+          value: traefik
+      - template: templates/cert-manager.yaml
+        documentIndex: 1
+        notContains:
+          path: spec.dnsNames
+          content: "*.example.com"

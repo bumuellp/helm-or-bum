@@ -1,0 +1,69 @@
+{{- if .Values.crowdsecBouncer.enabled }}
+{{- $b := .Values.crowdsecBouncer -}}
+{{- $ns := .Values.securityNamespace -}}
+{{- $ksAnn := include "bum-common.kubeScoreAnnotations" (dict
+  "kind" "DaemonSet"
+  "runAsNonRoot" false
+  "runAsUser" 0
+  "runAsGroup" 0
+  "extraIgnores" (list "container-security-context-user-group-id" "container-security-context-privileged")
+) -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" $b.nodeRole) -}}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: crowdsec-firewall-bouncer
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "crowdsec-firewall-bouncer") | indent 4 }}
+  {{- if $ksAnn }}
+  annotations:
+{{ $ksAnn | indent 4 }}
+  {{- end }}
+spec:
+  selector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" "crowdsec-firewall-bouncer" | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ include "bum-common.labels" (dict "context" . "name" "crowdsec-firewall-bouncer") | indent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- with $sched }}
+{{ . | indent 6 }}
+      {{- end }}
+      securityContext:
+{{ include "bum-common.podSecurityContext" (dict "runAsNonRoot" false "runAsUser" nil "runAsGroup" nil "omitFsGroup" true "seccompProfileType" "RuntimeDefault") | indent 8 }}
+      containers:
+        - name: firewall-bouncer
+          image: {{ printf "%s:%s" $b.image.repository $b.image.tag | quote }}
+          imagePullPolicy: {{ $b.image.pullPolicy }}
+          securityContext:
+{{ include "bum-common.containerSecurityContext" (dict "readOnlyRootFilesystem" true "allowPrivilegeEscalation" false "capabilitiesDrop" (list "ALL") "capabilitiesAdd" (list "NET_ADMIN" "NET_RAW")) | indent 12 }}
+          resources:
+{{ include "bum-common.resources" $b.resources | indent 12 }}
+          env:
+            - name: CROWDSEC_LAPI_URL
+              value: {{ printf "http://crowdsec.%s.svc.cluster.local:8080" $ns | quote }}
+            - name: CROWDSEC_BOUNCER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $b.secretName }}
+                  key: {{ $b.bouncerKeySecretKey }}
+          volumeMounts:
+            - name: bouncer-config
+              mountPath: /etc/crowdsec/bouncers
+            - name: var-run
+              mountPath: /var/run
+      volumes:
+        - name: bouncer-config
+          emptyDir:
+            sizeLimit: 32Mi
+        - name: var-run
+          emptyDir:
+            sizeLimit: 32Mi
+{{- end }}

@@ -1,0 +1,38 @@
+namespaceOverride: security
+
+workload:
+  kind: DaemonSet
+
+nodeRole: edge
+
+image:
+  repository: ghcr.io/example/edge-tarpit
+  tag: "2026.0730.0"
+
+args:
+  - "-port=2222"
+
+ports:
+  - name: ssh-tarpit
+    containerPort: 2222
+    hostPort: 22
+    protocol: TCP
+
+service:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 5m
+    memory: 10Mi
+    ephemeral-storage: 10Mi
+  limits:
+    cpu: 50m
+    memory: 25Mi
+    ephemeral-storage: 50Mi
+
+probes:
+  readiness:
+    enabled: false
+  liveness:
+    enabled: false

@@ -1,0 +1,193 @@
+{{- if .Values.crowdsec.enabled }}
+{{- $c := .Values.crowdsec -}}
+{{- $ns := .Values.securityNamespace -}}
+{{- $ksAnn := include "bum-common.kubeScoreAnnotations" (dict
+  "kind" "StatefulSet"
+  "replicas" 1
+  "runAsUser" 1000
+  "runAsGroup" 1000
+  "extraIgnores" (list "container-security-context-readonlyrootfilesystem")
+) -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" $c.nodeRole) -}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: crowdsec-config
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "crowdsec") | indent 4 }}
+data:
+  acquis.yaml: |-
+{{ $c.acquisYaml | indent 4 }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: crowdsec-data-pvc
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "crowdsec") | indent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if $c.storageClassName }}
+  storageClassName: {{ $c.storageClassName }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $c.storageSize }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: crowdsec
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "crowdsec") | indent 4 }}
+  {{- if $ksAnn }}
+  annotations:
+{{ $ksAnn | indent 4 }}
+  {{- end }}
+spec:
+  serviceName: crowdsec-headless
+  replicas: 1
+  selector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" "crowdsec" | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ include "bum-common.labels" (dict "context" . "name" "crowdsec") | indent 8 }}
+      annotations:
+        checksum/config: {{ $c.acquisYaml | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with $sched }}
+{{ . | indent 6 }}
+      {{- end }}
+      securityContext:
+{{ include "bum-common.podSecurityContext" (dict "runAsUser" 1000 "runAsGroup" 1000 "fsGroup" 1000 "supplementalGroups" $c.supplementalGroups) | indent 8 }}
+      initContainers:
+        - name: init-crowdsec-etc
+          image: {{ printf "%s:%s" $c.image.repository $c.image.tag | quote }}
+          imagePullPolicy: {{ $c.image.pullPolicy }}
+          command: ["/bin/sh", "-c", "cp -rn /etc/crowdsec/. /mnt/etc-crowdsec/"]
+          securityContext:
+{{ include "bum-common.containerSecurityContext" (dict "readOnlyRootFilesystem" true) | indent 12 }}
+          resources:
+{{ include "bum-common.resources" (dict "requests" (dict "cpu" "10m" "memory" "32Mi" "ephemeral-storage" "32Mi") "limits" (dict "cpu" "100m" "memory" "64Mi" "ephemeral-storage" "128Mi")) | indent 12 }}
+          volumeMounts:
+            - name: etc-crowdsec
+              mountPath: /mnt/etc-crowdsec
+      containers:
+        - name: crowdsec
+          image: {{ printf "%s:%s" $c.image.repository $c.image.tag | quote }}
+          imagePullPolicy: {{ $c.image.pullPolicy }}
+          securityContext:
+{{ include "bum-common.containerSecurityContext" (dict "readOnlyRootFilesystem" false) | indent 12 }}
+          resources:
+{{ include "bum-common.resources" $c.resources | indent 12 }}
+          env:
+            - name: COLLECTIONS
+              value: {{ $c.collections | quote }}
+            - name: PARSERS
+              value: {{ $c.parsers | quote }}
+            - name: BOUNCER_KEY_FIREWALL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $c.secretName }}
+                  key: CROWDSEC_BOUNCER_KEY_FIREWALL
+            - name: BOUNCER_KEY_TRAEFIK
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $c.secretName }}
+                  key: CROWDSEC_BOUNCER_KEY_TRAEFIK
+                  optional: true
+            - name: ENROLL_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $c.secretName }}
+                  key: CROWDSEC_ENROLL_KEY
+                  optional: true
+            - name: ENROLL_INSTANCE_NAME
+              value: {{ $c.enrollInstanceName | quote }}
+          ports:
+            - containerPort: 8080
+              name: lapi
+              protocol: TCP
+            - containerPort: 6060
+              name: metrics
+              protocol: TCP
+          readinessProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "httpGet" "path" "/v1/health" "port" 8080 "initialDelaySeconds" 15 "periodSeconds" 10) "defaultPort" 8080) | indent 12 }}
+          livenessProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "exec" "command" (list "cscli" "metrics") "initialDelaySeconds" 30 "periodSeconds" 30) "defaultPort" 8080) | indent 12 }}
+          volumeMounts:
+            - name: etc-crowdsec
+              mountPath: /etc/crowdsec
+            - name: data
+              mountPath: /var/lib/crowdsec/data
+            - name: config
+              mountPath: /etc/crowdsec/acquis.yaml
+              subPath: acquis.yaml
+              readOnly: true
+            - name: host-logs
+              mountPath: /var/log
+              readOnly: true
+      volumes:
+        - name: etc-crowdsec
+          emptyDir:
+            sizeLimit: 128Mi
+        - name: data
+          persistentVolumeClaim:
+            claimName: crowdsec-data-pvc
+        - name: config
+          configMap:
+            name: crowdsec-config
+        - name: host-logs
+          hostPath:
+            path: {{ $c.logDir }}
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: crowdsec-headless
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "crowdsec") | indent 4 }}
+spec:
+  clusterIP: None
+  selector:
+{{ include "bum-common.selectorLabels" "crowdsec" | indent 4 }}
+  ports:
+    - name: lapi
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+    - name: metrics
+      port: 6060
+      targetPort: 6060
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: crowdsec
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "crowdsec") | indent 4 }}
+spec:
+  selector:
+{{ include "bum-common.selectorLabels" "crowdsec" | indent 4 }}
+  ports:
+    - name: lapi
+      port: 8080
+      targetPort: 8080
+      protocol: TCP
+    - name: metrics
+      port: 6060
+      targetPort: 6060
+      protocol: TCP
+{{- end }}

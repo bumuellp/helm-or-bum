@@ -1,0 +1,92 @@
+namespaceOverride: gpu-workloads
+
+workload:
+  kind: StatefulSet
+  replicas: 1
+
+nodeRole: control-plane
+
+gpu:
+  amdRocm:
+    enabled: true
+    supplementalGroups: [10044, 10109]
+    hsaOverrideGfxVersion: "11.0.0"
+
+image:
+  repository: ghcr.io/example/llm-gateway
+  tag: v1.4.2
+
+security:
+  readOnlyRootFilesystem: false
+
+kubeScore:
+  extraIgnores:
+    - container-security-context-readonlyrootfilesystem
+
+ports:
+  - name: http
+    containerPort: 8080
+    protocol: TCP
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 500Mi
+    ephemeral-storage: 200Mi
+  limits:
+    cpu: 1000m
+    memory: 2Gi
+    ephemeral-storage: 1Gi
+
+initContainers:
+  - name: init-check
+    image: alpine:3.20
+    imagePullPolicy: Always
+    command: ["/bin/sh", "-c", "echo ready"]
+    securityContext:
+      allowPrivilegeEscalation: false
+      readOnlyRootFilesystem: true
+      capabilities:
+        drop: ["ALL"]
+    resources:
+      requests:
+        cpu: 10m
+        memory: 32Mi
+        ephemeral-storage: 32Mi
+      limits:
+        cpu: 100m
+        memory: 64Mi
+        ephemeral-storage: 64Mi
+
+persistence:
+  models:
+    type: existingClaim
+    claimName: shared-models-pvc
+    mountPath: /models
+    readOnly: true
+  data:
+    type: pvc
+    size: 10Gi
+    mountPath: /app/backend/data
+    backup: true
+    sqliteBackup:
+      enabled: true
+      dbPath: /data/app.db
+
+probes:
+  readiness:
+    enabled: true
+    type: httpGet
+    path: /health
+    initialDelaySeconds: 15
+    periodSeconds: 10
+  liveness:
+    enabled: true
+    type: tcpSocket
+    initialDelaySeconds: 30
+    periodSeconds: 30
+
+ingressRoute:
+  enabled: true
+  host: chat.example.com
+  profile: public-waf

@@ -1,0 +1,50 @@
+---
+name: Release Charts to GHCR OCI
+
+"on":
+  push:
+    branches: [main]
+    paths:
+      - "charts/**"
+      - "scripts/release-charts.sh"
+      - ".github/workflows/release-charts.yml"
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: release-charts
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Verify Charts Before Release
+    uses: ./.github/workflows/helm-ci.yml
+
+  release:
+    name: Package & Push OCI Charts
+    needs: [verify]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Helm
+        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
+        with:
+          version: v3.17.3
+
+      - name: Package & Push Charts to GHCR OCI
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+        run: bash scripts/release-charts.sh

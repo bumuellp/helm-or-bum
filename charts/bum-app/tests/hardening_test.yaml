@@ -1,0 +1,209 @@
+suite: bum-app baseline hardening tests
+templates:
+  - templates/workload.yaml
+  - templates/service.yaml
+tests:
+  - it: applies baseline security defaults, automount false, checksum, and kube-score annotations
+    release:
+      name: sample-api
+      namespace: apps
+    values:
+      - ../ci/standard-values.yaml
+    asserts:
+      - template: templates/workload.yaml
+        isKind:
+          of: Deployment
+      - template: templates/workload.yaml
+        equal:
+          path: metadata.name
+          value: sample-api
+      - template: templates/workload.yaml
+        equal:
+          path: metadata.namespace
+          value: apps
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - template: templates/workload.yaml
+        isNotEmpty:
+          path: spec.template.metadata.annotations["checksum/config"]
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.securityContext.runAsNonRoot
+          value: true
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.securityContext.seccompProfile.type
+          value: RuntimeDefault
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - template: templates/workload.yaml
+        contains:
+          path: spec.template.spec.containers[0].securityContext.capabilities.drop
+          content: ALL
+      - template: templates/workload.yaml
+        isNotEmpty:
+          path: spec.template.spec.containers[0].resources.requests["ephemeral-storage"]
+      - template: templates/workload.yaml
+        isNotEmpty:
+          path: spec.template.spec.containers[0].resources.limits["ephemeral-storage"]
+      - template: templates/workload.yaml
+        equal:
+          path: metadata.annotations["kube-score/ignore"]
+          value: "deployment-replicas,container-security-context-user-group-id"
+
+  - it: configures AMD ROCm GPU mounts, supplementalGroups, typed hostPaths, and hardened initContainer defaults
+    release:
+      name: llm-gw
+      namespace: gpu-workloads
+    values:
+      - ../ci/gpu-stateful-values.yaml
+    asserts:
+      - template: templates/workload.yaml
+        isKind:
+          of: StatefulSet
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.hostIPC
+          value: true
+      - template: templates/workload.yaml
+        contains:
+          path: spec.template.spec.securityContext.supplementalGroups
+          content: 10044
+      - template: templates/workload.yaml
+        contains:
+          path: spec.template.spec.securityContext.supplementalGroups
+          content: 10109
+      - template: templates/workload.yaml
+        contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: kfd
+            mountPath: /dev/kfd
+      - template: templates/workload.yaml
+        contains:
+          path: spec.template.spec.volumes
+          content:
+            name: kfd
+            hostPath:
+              path: /dev/kfd
+              type: CharDevice
+      - template: templates/workload.yaml
+        equal:
+          path: metadata.annotations["kube-score/ignore"]
+          value: "container-security-context-user-group-id,container-security-context-readonlyrootfilesystem"
+
+  - it: renders edge DaemonSet with nodeSelector and toleration
+    release:
+      name: tarpit
+      namespace: security
+    values:
+      - ../ci/daemonset-edge-values.yaml
+    asserts:
+      - template: templates/workload.yaml
+        isKind:
+          of: DaemonSet
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.nodeSelector["node-role.kubernetes.io/edge"]
+          value: "true"
+      - template: templates/workload.yaml
+        contains:
+          path: spec.template.spec.tolerations
+          content:
+            key: node-role.kubernetes.io/edge
+            operator: Exists
+            effect: NoSchedule
+
+  - it: handles replicas 0, digest images, null env, secret defaultMode 288, and hardened initContainers
+    release:
+      name: zero-rep
+      namespace: apps
+    set:
+      workload.replicas: 0
+      image.repository: ghcr.io/example/digest-app
+      image.tag: ""
+      image.digest: "sha256:0123456789abcdef"
+      env: null
+      initContainers:
+        - name: prep
+          image: alpine:3.20
+          command: ["true"]
+      persistence:
+        unused:
+          enabled: false
+          type: pvc
+          mountPath: /unused
+        creds:
+          type: secret
+          secretName: app-tls
+          mountPath: /etc/creds
+          readOnly: true
+    asserts:
+      - template: templates/workload.yaml
+        equal:
+          path: spec.replicas
+          value: 0
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.containers[0].image
+          value: "ghcr.io/example/digest-app@sha256:0123456789abcdef"
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.initContainers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.initContainers[0].securityContext.allowPrivilegeEscalation
+          value: false
+      - template: templates/workload.yaml
+        isNotEmpty:
+          path: spec.template.spec.initContainers[0].resources.limits["ephemeral-storage"]
+      - template: templates/workload.yaml
+        contains:
+          path: spec.template.spec.volumes
+          content:
+            name: creds
+            secret:
+              secretName: app-tls
+              defaultMode: 288
+      - template: templates/workload.yaml
+        equal:
+          path: metadata.annotations["kube-score/ignore"]
+          value: "container-security-context-user-group-id"
+
+  - it: never masks root UID 0 in kube-score/ignore and cleanly renders privileged mode without drop ALL
+    release:
+      name: priv-test
+      namespace: apps
+    set:
+      security.privileged: true
+      security.runAsNonRoot: false
+      security.runAsUser: 0
+      service.enabled: false
+      workload.kind: StatefulSet
+    asserts:
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.containers[0].securityContext.privileged
+          value: true
+      - template: templates/workload.yaml
+        isNull:
+          path: spec.template.spec.containers[0].securityContext.capabilities
+      - template: templates/workload.yaml
+        isNull:
+          path: spec.template.spec.securityContext
+      - template: templates/workload.yaml
+        isNull:
+          path: metadata.annotations
+      - template: templates/service.yaml
+        equal:
+          path: spec.clusterIP
+          value: None

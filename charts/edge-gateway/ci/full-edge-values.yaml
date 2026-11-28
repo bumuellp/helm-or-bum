@@ -1,0 +1,44 @@
+domain: example.com
+securityNamespace: security
+traefikNamespace: kube-system
+
+traefik:
+  helmChartConfig:
+    enabled: true
+    nodeRole: edge
+    allowCrossNamespace: true
+    crowdsecPluginVersion: v1.4.3
+    crowdsecKeySecretName: traefik-crowdsec-secret
+  middlewares:
+    enabled: true
+  tlsStore:
+    enabled: true
+
+certManager:
+  helmCharts:
+    enabled: true
+    version: v1.17.2
+    webhook:
+      enabled: true
+      name: cert-manager-webhook-dns
+      repo: https://example.github.io/dns-webhook
+      chart: cert-manager-webhook-dns
+      version: 0.2.0
+      groupName: acme.example.com
+  clusterIssuer:
+    enabled: true
+    email: ops@example.com
+    solver:
+      type: dns01Webhook
+      dns01Webhook:
+        groupName: acme.example.com
+        solverName: dns-webhook
+        config:
+          apiUrl: https://api.dns.example.com/v1
+  wildcardCertificate:
+    enabled: true
+    name: wildcard-example
+    secretName: wildcard-tls
+
+authelia:
+  nodeRole: control-plane

@@ -1,0 +1,144 @@
+# Default values for observability-lite.
+
+namespaceOverride: ""
+
+prometheus:
+  enabled: true
+  nodeRole: ""
+  image:
+    repository: prom/prometheus
+    tag: v3.14.0
+    pullPolicy: Always
+  scrapeInterval: 15s
+  evaluationInterval: 15s
+  retentionTime: 15d
+  storageSize: 20Gi
+  storageClassName: ""
+  resources:
+    requests:
+      cpu: 250m
+      memory: 500Mi
+      ephemeral-storage: 200Mi
+    limits:
+      cpu: 1000m
+      memory: 2Gi
+      ephemeral-storage: 1Gi
+  extraScrapeConfigs: []
+
+grafana:
+  enabled: true
+  nodeRole: ""
+  image:
+    repository: grafana/grafana
+    tag: 13.2.1
+    pullPolicy: Always
+  adminUser: admin
+  secretName: monitoring-secrets
+  adminPasswordKey: GRAFANA_ADMIN_PASSWORD
+  storageSize: 10Gi
+  storageClassName: ""
+  sqliteBackup:
+    enabled: false
+    image: keinos/sqlite3:3.47.2
+  resources:
+    requests:
+      cpu: 100m
+      memory: 250Mi
+      ephemeral-storage: 100Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+      ephemeral-storage: 500Mi
+  ingressRoute:
+    enabled: false
+    entryPoints:
+      - websecure
+    host: grafana.example.com
+    hosts: []
+    match: ""
+    profile: protected
+    middlewareNamespace: kube-system
+    middlewares: []
+    extraMiddlewares: []
+    tls:
+      enabled: true
+      secretName: ""
+
+loki:
+  enabled: true
+  nodeRole: ""
+  image:
+    repository: grafana/loki
+    tag: v3.7.7
+    pullPolicy: Always
+  retentionPeriod: 336h
+  storageSize: 20Gi
+  storageClassName: ""
+  resources:
+    requests:
+      cpu: 100m
+      memory: 250Mi
+      ephemeral-storage: 200Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+      ephemeral-storage: 1Gi
+
+vector:
+  enabled: true
+  nodeRole: all
+  lokiEndpointOverride: ""
+  persistence:
+    hostPath:
+      enabled: false
+      path: /var/lib/vector
+  image:
+    repository: timberio/vector
+    tag: 0.56.0-alpine
+    pullPolicy: Always
+  resources:
+    requests:
+      cpu: 20m
+      memory: 40Mi
+      ephemeral-storage: 50Mi
+    limits:
+      cpu: 200m
+      memory: 100Mi
+      ephemeral-storage: 200Mi
+
+nodeExporter:
+  enabled: true
+  nodeRole: all
+  port: 9100
+  image:
+    repository: prom/node-exporter
+    tag: v1.9.0
+    pullPolicy: Always
+  resources:
+    requests:
+      cpu: 10m
+      memory: 15Mi
+      ephemeral-storage: 20Mi
+    limits:
+      cpu: 50m
+      memory: 35Mi
+      ephemeral-storage: 50Mi
+
+amdgpuExporter:
+  enabled: false
+  nodeRole: ""
+  privileged: false
+  kubeScoreExtraIgnores: []
+  image:
+    repository: docker.io/rocm/amdgpu-exporter
+    tag: v1.2.1
+    pullPolicy: Always
+  resources:
+    requests:
+      cpu: 25m
+      memory: 30Mi
+      ephemeral-storage: 50Mi
+    limits:
+      cpu: 200m
+      memory: 100Mi
+      ephemeral-storage: 200Mi

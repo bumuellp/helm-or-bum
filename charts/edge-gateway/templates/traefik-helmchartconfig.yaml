@@ -1,0 +1,55 @@
+{{- if .Values.traefik.helmChartConfig.enabled }}
+{{- $cfg := .Values.traefik.helmChartConfig -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" $cfg.nodeRole) -}}
+---
+apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: traefik
+  namespace: {{ .Values.traefikNamespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "traefik") | indent 4 }}
+spec:
+  valuesContent: |-
+    deployment:
+      kind: DaemonSet
+      {{- if .Values.crowdsec.enabled }}
+      podSecurityContext:
+        fsGroup: 65532
+      additionalVolumes:
+        - name: crowdsec-bouncer-key
+          secret:
+            secretName: {{ $cfg.crowdsecKeySecretName }}
+            defaultMode: 288
+      {{- end }}
+    {{- if .Values.crowdsec.enabled }}
+    additionalVolumeMounts:
+      - name: crowdsec-bouncer-key
+        mountPath: /etc/traefik/crowdsec
+        readOnly: true
+    {{- end }}
+    service:
+      type: ClusterIP
+    providers:
+      kubernetesCRD:
+        allowCrossNamespace: {{ $cfg.allowCrossNamespace }}
+    {{- with $sched }}
+{{ . | indent 4 }}
+    {{- end }}
+    ports:
+      web:
+        hostPort: 80
+        redirectTo:
+          port: websecure
+      websecure:
+        hostPort: 443
+        tls:
+          enabled: true
+    {{- if .Values.crowdsec.enabled }}
+    experimental:
+      plugins:
+        crowdsec:
+          moduleName: github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
+          version: {{ $cfg.crowdsecPluginVersion }}
+    {{- end }}
+{{- end }}

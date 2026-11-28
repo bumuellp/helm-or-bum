@@ -1,0 +1,70 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $fullname := include "bum-common.appFullname" . -}}
+{{- $namespace := include "bum-common.namespace" . -}}
+{{- $port := int .Values.service.port -}}
+{{- $allowedNs := default (list) .Values.networkPolicy.allowedNamespaces -}}
+{{- $np := .Values.networkPolicy -}}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ printf "%s-allow-restic" $fullname | trunc 63 | trimSuffix "-" }}
+  namespace: {{ $namespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $fullname) | indent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" $fullname | indent 6 }}
+  policyTypes:
+    - Ingress
+    {{- if $np.restrictEgress }}
+    - Egress
+    {{- end }}
+  {{- if $allowedNs }}
+  ingress:
+    - from:
+        {{- range $allowedNs }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ . }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: {{ $port }}
+  {{- end }}
+  {{- if $np.restrictEgress }}
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ default "kube-system" $np.dnsNamespace }}
+          {{- if $np.dnsPodLabels }}
+          podSelector:
+            matchLabels:
+{{ toYaml $np.dnsPodLabels | indent 14 }}
+          {{- end }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    {{- if $np.egressCidrs }}
+    - to:
+        {{- range $np.egressCidrs }}
+        - ipBlock:
+            cidr: {{ .cidr }}
+            {{- with .except }}
+            except:
+{{ toYaml . | indent 14 }}
+            {{- end }}
+        {{- end }}
+      ports:
+        - protocol: TCP
+          port: 443
+    {{- end }}
+    {{- with $np.extraEgressRules }}
+{{ toYaml . | indent 4 }}
+    {{- end }}
+  {{- end }}
+{{- end }}

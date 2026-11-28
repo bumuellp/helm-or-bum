@@ -1,0 +1,56 @@
+namespaceOverride: apps
+
+image:
+  repository: ghcr.io/example/api-service
+  tag: "1.4.2"
+
+ports:
+  - name: http
+    containerPort: 8000
+    protocol: TCP
+
+env:
+  LOG_LEVEL: info
+  ENABLE_METRICS: "true"
+
+envFromSecrets:
+  API_TOKEN:
+    name: app-secrets
+    key: API_TOKEN
+
+configMaps:
+  config:
+    data:
+      config.yaml: |
+        server:
+          port: 8000
+
+persistence:
+  config:
+    type: configMap
+    mountPath: /app/config.yaml
+    subPath: config.yaml
+    readOnly: true
+  data:
+    type: pvc
+    size: 5Gi
+    mountPath: /app/data
+    backup: true
+
+probes:
+  readiness:
+    enabled: true
+    type: httpGet
+    path: /healthz
+    initialDelaySeconds: 10
+    periodSeconds: 10
+  liveness:
+    enabled: true
+    type: tcpSocket
+    initialDelaySeconds: 20
+    periodSeconds: 30
+
+ingressRoute:
+  enabled: true
+  host: api.example.com
+  profile: protected

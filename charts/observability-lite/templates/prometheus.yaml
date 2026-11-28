@@ -1,0 +1,150 @@
+{{- if .Values.prometheus.enabled }}
+{{- $p := .Values.prometheus -}}
+{{- $ns := include "bum-common.namespace" . -}}
+{{- $ksAnn := include "bum-common.kubeScoreAnnotations" (dict
+  "kind" "Deployment"
+  "replicas" 1
+  "runAsUser" 65534
+  "runAsGroup" 65534
+) -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" $p.nodeRole) -}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "prometheus") | indent 4 }}
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: {{ $p.scrapeInterval }}
+      evaluation_interval: {{ $p.evaluationInterval }}
+
+    scrape_configs:
+      - job_name: 'prometheus'
+        static_configs:
+          - targets: ['localhost:9090']
+      {{- if .Values.nodeExporter.enabled }}
+      - job_name: 'node-exporter'
+        dns_sd_configs:
+          - names: [{{ printf "node-exporter.%s.svc.cluster.local" $ns | quote }}]
+            type: 'A'
+            port: {{ int .Values.nodeExporter.port }}
+      {{- end }}
+      {{- if .Values.amdgpuExporter.enabled }}
+      - job_name: 'amdgpu-exporter'
+        dns_sd_configs:
+          - names: [{{ printf "amdgpu-exporter.%s.svc.cluster.local" $ns | quote }}]
+            type: 'A'
+            port: 9835
+      {{- end }}
+      {{- with $p.extraScrapeConfigs }}
+{{ toYaml . | indent 6 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: prometheus-data-pvc
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "prometheus") | indent 4 }}
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if $p.storageClassName }}
+  storageClassName: {{ $p.storageClassName }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $p.storageSize }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "prometheus") | indent 4 }}
+  {{- if $ksAnn }}
+  annotations:
+{{ $ksAnn | indent 4 }}
+  {{- end }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" "prometheus" | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ include "bum-common.labels" (dict "context" . "name" "prometheus") | indent 8 }}
+      annotations:
+        checksum/config: {{ printf "%s-%s-%s-%v-%d-%v-%v" $p.scrapeInterval $p.evaluationInterval $p.retentionTime .Values.nodeExporter.enabled (int .Values.nodeExporter.port) .Values.amdgpuExporter.enabled $p.extraScrapeConfigs | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with $sched }}
+{{ . | indent 6 }}
+      {{- end }}
+      securityContext:
+{{ include "bum-common.podSecurityContext" (dict "runAsUser" 65534 "runAsGroup" 65534 "fsGroup" 65534) | indent 8 }}
+      containers:
+        - name: prometheus
+          image: {{ printf "%s:%s" $p.image.repository $p.image.tag | quote }}
+          imagePullPolicy: {{ $p.image.pullPolicy }}
+          securityContext:
+{{ include "bum-common.containerSecurityContext" (dict "readOnlyRootFilesystem" true) | indent 12 }}
+          args:
+            - '--config.file=/etc/prometheus/prometheus.yml'
+            - '--storage.tsdb.path=/prometheus'
+            - {{ printf "--storage.tsdb.retention.time=%s" $p.retentionTime | quote }}
+          resources:
+{{ include "bum-common.resources" $p.resources | indent 12 }}
+          ports:
+            - containerPort: 9090
+              name: http
+              protocol: TCP
+          readinessProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "httpGet" "path" "/-/ready" "port" 9090 "initialDelaySeconds" 10 "periodSeconds" 10) "defaultPort" 9090) | indent 12 }}
+          livenessProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "httpGet" "path" "/-/healthy" "port" 9090 "initialDelaySeconds" 20 "periodSeconds" 30) "defaultPort" 9090) | indent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus/prometheus.yml
+              subPath: prometheus.yml
+              readOnly: true
+            - name: data
+              mountPath: /prometheus
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: prometheus-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: prometheus-data-pvc
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "prometheus") | indent 4 }}
+spec:
+  selector:
+{{ include "bum-common.selectorLabels" "prometheus" | indent 4 }}
+  ports:
+    - name: http
+      port: 9090
+      targetPort: 9090
+      protocol: TCP
+{{- end }}

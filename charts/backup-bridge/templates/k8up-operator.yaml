@@ -1,0 +1,41 @@
+{{- if .Values.k8upOperator.enabled }}
+{{- $op := .Values.k8upOperator -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" $op.nodeRole "nodeSelector" $op.nodeSelector "tolerations" $op.tolerations) -}}
+{{- if $op.createNamespace }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $op.namespace }}
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted
+{{ include "bum-common.labels" (dict "context" . "name" $op.namespace) | indent 4 }}
+{{- end }}
+---
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: k8up
+  namespace: {{ $op.helmChartNamespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "k8up") | indent 4 }}
+spec:
+  repo: {{ $op.repo }}
+  chart: {{ $op.chart }}
+  version: {{ $op.chartVersion | quote }}
+  targetNamespace: {{ $op.namespace }}
+  createNamespace: {{ $op.createNamespace }}
+  {{- if or $op.extraEnvVars $sched }}
+  valuesContent: |-
+    {{- if $op.extraEnvVars }}
+    k8up:
+      envVars:
+{{ toYaml $op.extraEnvVars | indent 8 }}
+    {{- end }}
+    {{- with $sched }}
+{{ . | indent 4 }}
+    {{- end }}
+  {{- end }}
+{{- end }}

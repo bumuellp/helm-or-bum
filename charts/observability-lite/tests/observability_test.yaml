@@ -1,0 +1,139 @@
+suite: observability-lite tests
+templates:
+  - templates/prometheus.yaml
+  - templates/grafana.yaml
+  - templates/loki.yaml
+  - templates/vector.yaml
+  - templates/node-exporter.yaml
+  - templates/amdgpu-exporter.yaml
+tests:
+  - it: renders full observability stack with Vector Downward API nodeName, headless exporters, and Recreate strategies
+    values:
+      - ../ci/full-stack-values.yaml
+    asserts:
+      - template: templates/prometheus.yaml
+        documentIndex: 0
+        matchRegex:
+          path: data["prometheus.yml"]
+          pattern: "amdgpu-exporter\\.monitoring\\.svc\\.cluster\\.local"
+      - template: templates/prometheus.yaml
+        documentIndex: 2
+        equal:
+          path: spec.strategy.type
+          value: Recreate
+      - template: templates/prometheus.yaml
+        documentIndex: 2
+        equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 65534
+      - template: templates/grafana.yaml
+        documentIndex: 0
+        matchRegex:
+          path: data["datasources.yaml"]
+          pattern: "http://loki\\.monitoring\\.svc\\.cluster\\.local:3100"
+      - template: templates/grafana.yaml
+        documentIndex: 2
+        equal:
+          path: spec.strategy.type
+          value: Recreate
+      - template: templates/grafana.yaml
+        documentIndex: 4
+        equal:
+          path: spec.routes[0].match
+          value: "Host(`grafana.example.com`)"
+      - template: templates/grafana.yaml
+        documentIndex: 5
+        isKind:
+          of: PreBackupPod
+      - template: templates/loki.yaml
+        documentIndex: 2
+        isKind:
+          of: StatefulSet
+      - template: templates/vector.yaml
+        documentIndex: 0
+        isKind:
+          of: ServiceAccount
+      - template: templates/vector.yaml
+        documentIndex: 1
+        isKind:
+          of: ClusterRole
+      - template: templates/vector.yaml
+        documentIndex: 4
+        equal:
+          path: spec.template.spec.serviceAccountName
+          value: vector
+      - template: templates/vector.yaml
+        documentIndex: 4
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: VECTOR_SELF_NODE_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: spec.nodeName
+      - template: templates/node-exporter.yaml
+        documentIndex: 1
+        equal:
+          path: spec.clusterIP
+          value: None
+      - template: templates/amdgpu-exporter.yaml
+        documentIndex: 0
+        equal:
+          path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - template: templates/amdgpu-exporter.yaml
+        documentIndex: 1
+        equal:
+          path: spec.clusterIP
+          value: None
+
+  - it: supports disabled datasources, vector hostPath/lokiOverride, custom nodeExporter port, and does not auto-ignore privileged amdgpu
+    set:
+      prometheus.enabled: true
+      loki.enabled: false
+      nodeExporter.port: 9101
+      vector.lokiEndpointOverride: "http://custom-loki:3100"
+      vector.persistence.hostPath.enabled: true
+      amdgpuExporter.enabled: true
+      amdgpuExporter.privileged: true
+    asserts:
+      - template: templates/prometheus.yaml
+        documentIndex: 0
+        matchRegex:
+          path: data["prometheus.yml"]
+          pattern: "port: 9101"
+      - template: templates/node-exporter.yaml
+        documentIndex: 1
+        equal:
+          path: spec.ports[0].port
+          value: 9101
+      - template: templates/vector.yaml
+        documentIndex: 3
+        matchRegex:
+          path: data["vector.yaml"]
+          pattern: "http://custom-loki:3100"
+      - template: templates/vector.yaml
+        documentIndex: 4
+        contains:
+          path: spec.template.spec.volumes
+          content:
+            name: data
+            hostPath:
+              path: /var/lib/vector
+              type: DirectoryOrCreate
+      - template: templates/amdgpu-exporter.yaml
+        documentIndex: 0
+        notMatchRegex:
+          path: metadata.annotations["kube-score/ignore"]
+          pattern: "container-security-context-privileged"
+
+  - it: renders empty datasources array when both prometheus and loki are disabled
+    set:
+      prometheus.enabled: false
+      loki.enabled: false
+    asserts:
+      - template: templates/grafana.yaml
+        documentIndex: 0
+        matchRegex:
+          path: data["datasources.yaml"]
+          pattern: "datasources: \\[\\]"

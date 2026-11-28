@@ -1,0 +1,96 @@
+# Default values for backup-bridge.
+
+fullnameOverride: ""
+namespaceOverride: ""
+
+nodeRole: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+image:
+  repository: rclone/rclone
+  tag: "1.68.2"
+  pullPolicy: Always
+
+replicas: 1
+
+service:
+  port: 8080
+  type: ClusterIP
+
+rclone:
+  remote: "remote-crypt:"
+  config: |
+    [remote]
+    type = local
+
+    [remote-crypt]
+    type = crypt
+    remote = remote:/backups
+    filename_encryption = standard
+    directory_name_encryption = true
+
+secrets:
+  existingSecret: backup-secrets
+  resticUserKey: RCLONE_RESTIC_USER
+  resticPassKey: RCLONE_RESTIC_PASS
+  cryptPasswordEnvVar: RCLONE_CONFIG_REMOTE_CRYPT_PASSWORD
+  cryptPasswordKey: RCLONE_CRYPT_PASSWORD
+  credentialsFile:
+    enabled: false
+    key: credentials.json
+    mountPath: /etc/rclone-secret/credentials.json
+    subPath: credentials.json
+    defaultMode: 288
+
+security:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  readOnlyRootFilesystem: true
+
+kubeScore:
+  extraIgnores: []
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+    ephemeral-storage: 100Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+    ephemeral-storage: 500Mi
+
+networkPolicy:
+  enabled: true
+  allowedNamespaces:
+    - k8up-system
+  restrictEgress: true
+  dnsNamespace: kube-system
+  dnsPodLabels:
+    k8s-app: kube-dns
+  # Public HTTPS destinations only (blocks RFC1918 / link-local / metadata 169.254.0.0/16 by default).
+  egressCidrs:
+    - cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0/8
+        - 172.16.0.0/12
+        - 192.168.0.0/16
+        - 169.254.0.0/16
+  extraEgressRules: []
+
+k8upOperator:
+  enabled: false
+  createNamespace: true
+  namespace: k8up-system
+  helmChartNamespace: kube-system
+  repo: https://k8up-io.github.io/k8up
+  chart: k8up
+  chartVersion: "4.8.2"
+  nodeRole: ""
+  nodeSelector: {}
+  tolerations: []
+  extraEnvVars: []

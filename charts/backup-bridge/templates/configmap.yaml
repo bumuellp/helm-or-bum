@@ -1,0 +1,14 @@
+{{- $fullname := include "bum-common.appFullname" . -}}
+{{- $namespace := include "bum-common.namespace" . -}}
+{{- $cmName := printf "%s-config" $fullname | trunc 63 | trimSuffix "-" -}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $cmName }}
+  namespace: {{ $namespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $fullname) | indent 4 }}
+data:
+  rclone.conf: |-
+{{ .Values.rclone.config | indent 4 }}

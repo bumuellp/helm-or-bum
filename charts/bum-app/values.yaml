@@ -1,0 +1,175 @@
+# Default values for bum-app.
+# Enforces baseline Kubernetes pod and container hardening standards out of the box.
+
+fullnameOverride: ""
+namespaceOverride: ""
+
+workload:
+  # Supported kinds: Deployment, StatefulSet, DaemonSet
+  kind: Deployment
+  replicas: 1
+  # Optional Deployment/StatefulSet update strategy block
+  strategy: {}
+  # Optional override for StatefulSet serviceName (defaults to <fullname>-headless)
+  serviceName: ""
+  annotations: {}
+
+# Scheduling preset: "" | control-plane | edge | all
+nodeRole: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+pod:
+  automountServiceAccountToken: false
+  hostNetwork: false
+  hostIPC: false
+  hostPID: false
+  dnsPolicy: ""
+  serviceAccountName: ""
+  annotations: {}
+  labels: {}
+
+gpu:
+  amdRocm:
+    enabled: false
+    hostIPC: true
+    supplementalGroups: []
+    hsaOverrideGfxVersion: ""
+    mountKfd: true
+    mountDri: true
+
+image:
+  repository: ghcr.io/example/app
+  tag: "1.0.0"
+  digest: ""
+  pullPolicy: Always
+
+command: []
+args: []
+
+ports:
+  - name: http
+    containerPort: 8080
+    protocol: TCP
+
+env: {}
+# Example:
+#   LOG_LEVEL: info
+
+envFromSecrets: {}
+# Example:
+#   API_KEY:
+#     name: app-secrets
+#     key: API_KEY
+#     optional: false
+
+envFrom: []
+extraEnv: []
+
+security:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  supplementalGroups: []
+  seccompProfileType: RuntimeDefault
+  readOnlyRootFilesystem: true
+  allowPrivilegeEscalation: false
+  privileged: false
+  capabilitiesDrop:
+    - ALL
+  capabilitiesAdd: []
+
+kubeScore:
+  extraIgnores: []
+
+tmpEmptyDir:
+  enabled: true
+  mountPath: /tmp
+  medium: ""
+  sizeLimit: 64Mi
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+    ephemeral-storage: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+    ephemeral-storage: 256Mi
+
+probes:
+  startup:
+    enabled: false
+    type: httpGet
+    path: /health
+    initialDelaySeconds: 10
+    periodSeconds: 5
+    failureThreshold: 12
+  readiness:
+    enabled: true
+    type: httpGet
+    path: /health
+    initialDelaySeconds: 10
+    periodSeconds: 10
+  liveness:
+    enabled: true
+    type: tcpSocket
+    initialDelaySeconds: 20
+    periodSeconds: 30
+
+initContainers: []
+extraContainers: []
+
+service:
+  enabled: true
+  type: ClusterIP
+  headless: false
+  annotations: {}
+  # Optional explicit service ports; defaults to deriving from .Values.ports
+  ports: []
+
+configMaps: {}
+# Example:
+#   config:
+#     data:
+#       app.yaml: |
+#         key: value
+
+persistence: {}
+# Example:
+#   data:
+#     enabled: true
+#     type: pvc # pvc | existingClaim | emptyDir | hostPath | configMap | secret
+#     size: 10Gi
+#     accessModes:
+#       - ReadWriteOnce
+#     storageClassName: ""
+#     mountPath: /app/data
+#     subPath: ""
+#     readOnly: false
+#     defaultMode: 288
+#     backup: true
+#     sqliteBackup:
+#       enabled: false
+#       dbPath: /data/app.db
+#       image: keinos/sqlite3:3.47.2
+
+ingressRoute:
+  enabled: false
+  entryPoints:
+    - websecure
+  host: ""
+  hosts: []
+  match: ""
+  # Profile presets: protected | public-waf | public | custom
+  profile: protected
+  middlewareNamespace: kube-system
+  middlewares: []
+  extraMiddlewares: []
+  servicePort: null
+  tls:
+    enabled: true
+    secretName: ""

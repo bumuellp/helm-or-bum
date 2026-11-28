@@ -1,0 +1,22 @@
+{{- $fullname := include "bum-app.fullname" . -}}
+{{- $namespace := include "bum-common.namespace" . -}}
+{{- $configMaps := default (dict) .Values.configMaps -}}
+{{- range $cmKey := keys $configMaps | sortAlpha }}
+{{- $cm := index $configMaps $cmKey }}
+{{- if $cm }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "bum-app.configMapName" (dict "fullname" $fullname "key" $cmKey "override" $cm.nameOverride) }}
+  namespace: {{ $namespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" $ "name" $fullname) | indent 4 }}
+data:
+{{- $cmData := default (dict) $cm.data }}
+{{- range $dataKey := keys $cmData | sortAlpha }}
+  {{ $dataKey }}: |-
+{{ index $cmData $dataKey | toString | indent 4 }}
+{{- end }}
+{{- end }}
+{{- end }}

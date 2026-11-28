@@ -1,0 +1,22 @@
+apiVersion: v2
+name: edge-gateway
+description: Zero-trust edge gateway bundle (Traefik middlewares/TLSStore, Cert-Manager wildcard TLS, Authelia SSO, CrowdSec LAPI + Firewall Bouncer, Endlessh tarpit).
+type: application
+version: 0.1.0
+appVersion: "1.0.0"
+dependencies:
+  - name: bum-common
+    version: 0.1.0
+    repository: file://../bum-common
+maintainers:
+  - name: bumuellp
+    url: https://github.com/bumuellp
+home: https://github.com/bumuellp/helm-or-bum
+sources:
+  - https://github.com/bumuellp/helm-or-bum
+keywords:
+  - traefik
+  - authelia
+  - crowdsec
+  - cert-manager
+  - zero-trust

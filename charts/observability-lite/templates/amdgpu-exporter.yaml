@@ -1,0 +1,101 @@
+{{- if .Values.amdgpuExporter.enabled }}
+{{- $ag := .Values.amdgpuExporter -}}
+{{- $ns := include "bum-common.namespace" . -}}
+{{- $priv := default false $ag.privileged -}}
+{{- $extraIgnores := default (list) $ag.kubeScoreExtraIgnores -}}
+{{- $ksAnn := include "bum-common.kubeScoreAnnotations" (dict
+  "kind" "DaemonSet"
+  "runAsNonRoot" false
+  "runAsUser" 0
+  "runAsGroup" 0
+  "privileged" $priv
+  "extraIgnores" (append $extraIgnores "container-security-context-user-group-id")
+) -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" $ag.nodeRole) -}}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: amdgpu-exporter
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "amdgpu-exporter") | indent 4 }}
+  {{- if $ksAnn }}
+  annotations:
+{{ $ksAnn | indent 4 }}
+  {{- end }}
+spec:
+  selector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" "amdgpu-exporter" | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ include "bum-common.labels" (dict "context" . "name" "amdgpu-exporter") | indent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- with $sched }}
+{{ . | indent 6 }}
+      {{- end }}
+      {{- $podSec := include "bum-common.podSecurityContext" (dict "privileged" $priv "runAsNonRoot" false "runAsUser" nil "runAsGroup" nil "omitFsGroup" true "seccompProfileType" "RuntimeDefault") }}
+      {{- if $podSec }}
+      securityContext:
+{{ $podSec | indent 8 }}
+      {{- end }}
+      containers:
+        - name: exporter
+          image: {{ printf "%s:%s" $ag.image.repository $ag.image.tag | quote }}
+          imagePullPolicy: {{ $ag.image.pullPolicy }}
+          securityContext:
+{{ include "bum-common.containerSecurityContext" (dict "privileged" $priv "readOnlyRootFilesystem" (not $priv)) | indent 12 }}
+          resources:
+{{ include "bum-common.resources" $ag.resources | indent 12 }}
+          ports:
+            - containerPort: 9835
+              name: metrics
+              protocol: TCP
+          readinessProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "httpGet" "path" "/metrics" "port" 9835 "initialDelaySeconds" 10 "periodSeconds" 10) "defaultPort" 9835) | indent 12 }}
+          livenessProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "tcpSocket" "port" 9835 "initialDelaySeconds" 20 "periodSeconds" 30) "defaultPort" 9835) | indent 12 }}
+          volumeMounts:
+            - name: sys
+              mountPath: /sys
+              readOnly: true
+            - name: dri
+              mountPath: /dev/dri
+            - name: kfd
+              mountPath: /dev/kfd
+      volumes:
+        - name: sys
+          hostPath:
+            path: /sys
+            type: Directory
+        - name: dri
+          hostPath:
+            path: /dev/dri
+            type: Directory
+        - name: kfd
+          hostPath:
+            path: /dev/kfd
+            type: CharDevice
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: amdgpu-exporter
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "amdgpu-exporter") | indent 4 }}
+spec:
+  clusterIP: None
+  selector:
+{{ include "bum-common.selectorLabels" "amdgpu-exporter" | indent 4 }}
+  ports:
+    - name: metrics
+      port: 9835
+      targetPort: 9835
+      protocol: TCP
+{{- end }}

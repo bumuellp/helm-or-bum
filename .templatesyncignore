@@ -11,6 +11,11 @@ LICENSE
 .pre-commit-config.yaml
 trivy.yaml
 .trivyignore
+.trivyignore.yaml
 
 # Template sync configuration (allows child repositories to define custom ignore rules)
 .templatesyncignore
+.yamllint.yml
+ct.yaml
+.github/workflows/helm-ci.yml
+.github/workflows/release-charts.yml

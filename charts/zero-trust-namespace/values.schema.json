@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "global": { "type": "object" },
+    "bum-common": { "type": "object" },
+    "defaults": {
+      "type": "object",
+      "properties": {
+        "podSecurityEnforce": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
+        "podSecurityAudit": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
+        "podSecurityWarn": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
+        "defaultDenyIngress": { "type": "boolean" },
+        "defaultDenyEgress": { "type": "boolean" },
+        "allowDnsEgress": { "type": "boolean" },
+        "dnsNamespace": { "type": "string" },
+        "dnsPodLabels": { "type": "object" },
+        "defaultAllowEgress": { "type": "boolean" },
+        "allowSameNamespace": { "type": "boolean" },
+        "allowTraefik": { "type": "boolean" },
+        "traefikNamespace": { "type": "string" },
+        "traefikPodLabels": { "type": "object" },
+        "allowPrometheus": { "type": "boolean" },
+        "prometheusNamespace": { "type": "string" },
+        "prometheusPodLabels": { "type": "object" },
+        "backupSchedule": { "type": "object" }
+      }
+    },
+    "namespaces": {
+      "type": ["object", "null"],
+      "additionalProperties": {
+        "type": ["object", "null"],
+        "properties": {
+          "createNamespace": { "type": "boolean" },
+          "labels": { "type": "object" },
+          "annotations": { "type": "object" },
+          "podSecurityEnforce": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
+          "podSecurityAudit": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
+          "podSecurityWarn": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
+          "defaultDenyIngress": { "type": "boolean" },
+          "defaultDenyEgress": { "type": "boolean" },
+          "allowDnsEgress": { "type": "boolean" },
+          "dnsNamespace": { "type": "string" },
+          "dnsPodLabels": { "type": "object" },
+          "defaultAllowEgress": { "type": "boolean" },
+          "allowSameNamespace": { "type": "boolean" },
+          "allowTraefik": { "type": "boolean" },
+          "traefikNamespace": { "type": "string" },
+          "traefikPodLabels": { "type": "object" },
+          "allowPrometheus": { "type": "boolean" },
+          "prometheusNamespace": { "type": "string" },
+          "prometheusPodLabels": { "type": "object" },
+          "extraIngressRules": { "type": "array" },
+          "extraEgressRules": { "type": "array" },
+          "backupSchedule": { "type": "object" }
+        }
+      }
+    }
+  }
+}

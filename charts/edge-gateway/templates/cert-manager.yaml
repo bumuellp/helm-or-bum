@@ -1,0 +1,103 @@
+{{- $cm := .Values.certManager -}}
+{{- if $cm.helmCharts.enabled }}
+{{- $clusterResourceNs := default $cm.helmCharts.namespace $cm.helmCharts.clusterResourceNamespace }}
+---
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: cert-manager
+  namespace: {{ $cm.helmCharts.helmChartNamespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "cert-manager") | indent 4 }}
+spec:
+  repo: {{ $cm.helmCharts.repo }}
+  chart: {{ $cm.helmCharts.chart }}
+  version: {{ $cm.helmCharts.version | quote }}
+  targetNamespace: {{ $cm.helmCharts.namespace }}
+  createNamespace: true
+  valuesContent: |-
+    crds:
+      enabled: true
+    clusterResourceNamespace: {{ $clusterResourceNs }}
+{{- if $cm.helmCharts.webhook.enabled }}
+---
+apiVersion: helm.cattle.io/v1
+kind: HelmChart
+metadata:
+  name: {{ $cm.helmCharts.webhook.name }}
+  namespace: {{ $cm.helmCharts.helmChartNamespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $cm.helmCharts.webhook.name) | indent 4 }}
+spec:
+  repo: {{ $cm.helmCharts.webhook.repo }}
+  chart: {{ $cm.helmCharts.webhook.chart }}
+  version: {{ $cm.helmCharts.webhook.version | quote }}
+  targetNamespace: {{ $cm.helmCharts.namespace }}
+  createNamespace: true
+  valuesContent: |-
+    groupName: {{ $cm.helmCharts.webhook.groupName }}
+    certManager:
+      namespace: {{ $cm.helmCharts.namespace }}
+{{- end }}
+{{- end }}
+{{- if $cm.clusterIssuer.enabled }}
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: {{ $cm.clusterIssuer.name }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $cm.clusterIssuer.name) | indent 4 }}
+spec:
+  acme:
+    email: {{ $cm.clusterIssuer.email }}
+    server: {{ $cm.clusterIssuer.server }}
+    privateKeySecretRef:
+      name: {{ $cm.clusterIssuer.privateKeySecretName }}
+    solvers:
+      {{- if eq $cm.clusterIssuer.solver.type "http01" }}
+      - http01:
+          ingress:
+            ingressClassName: {{ $cm.clusterIssuer.solver.http01IngressClass }}
+      {{- else }}
+      - dns01:
+          webhook:
+            groupName: {{ $cm.clusterIssuer.solver.dns01Webhook.groupName }}
+            solverName: {{ $cm.clusterIssuer.solver.dns01Webhook.solverName }}
+            {{- with $cm.clusterIssuer.solver.dns01Webhook.config }}
+            config:
+{{ toYaml . | indent 14 }}
+            {{- end }}
+      {{- end }}
+{{- end }}
+{{- if $cm.wildcardCertificate.enabled }}
+{{- $dnsNames := $cm.wildcardCertificate.dnsNames -}}
+{{- if eq $cm.clusterIssuer.solver.type "http01" -}}
+  {{- if not $dnsNames -}}
+    {{- $dnsNames = list .Values.domain -}}
+  {{- else -}}
+    {{- range $dnsNames -}}
+      {{- if hasPrefix "*." . -}}
+        {{- fail (printf "HTTP-01 solver cannot issue wildcard certificate for %q; use dns01Webhook or specify non-wildcard dnsNames" .) -}}
+      {{- end -}}
+    {{- end -}}
+  {{- end -}}
+{{- else if not $dnsNames -}}
+  {{- $dnsNames = list .Values.domain (printf "*.%s" .Values.domain) -}}
+{{- end }}
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $cm.wildcardCertificate.name }}
+  namespace: {{ .Values.traefikNamespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $cm.wildcardCertificate.name) | indent 4 }}
+spec:
+  secretName: {{ $cm.wildcardCertificate.secretName }}
+  issuerRef:
+    name: {{ $cm.clusterIssuer.name }}
+    kind: ClusterIssuer
+  dnsNames:
+{{ toYaml $dnsNames | indent 4 }}
+{{- end }}

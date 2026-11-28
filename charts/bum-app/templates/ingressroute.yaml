@@ -1,0 +1,18 @@
+{{- if .Values.ingressRoute.enabled }}
+{{- $fullname := include "bum-app.fullname" . -}}
+{{- $namespace := include "bum-common.namespace" . -}}
+{{- $port := .Values.ingressRoute.servicePort -}}
+{{- if and (not $port) .Values.service.ports -}}
+  {{- $port = (index .Values.service.ports 0).port -}}
+{{- else if and (not $port) .Values.ports -}}
+  {{- $port = (index .Values.ports 0).containerPort -}}
+{{- end -}}
+{{ include "bum-common.ingressRoute" (dict
+  "context" .
+  "name" $fullname
+  "namespace" $namespace
+  "serviceName" $fullname
+  "servicePort" (default 8080 $port)
+  "ir" .Values.ingressRoute
+) -}}
+{{- end }}

@@ -1,0 +1,86 @@
+{{- if .Values.nodeExporter.enabled }}
+{{- $ne := .Values.nodeExporter -}}
+{{- $nePort := int (default 9100 $ne.port) -}}
+{{- $ns := include "bum-common.namespace" . -}}
+{{- $ksAnn := include "bum-common.kubeScoreAnnotations" (dict
+  "kind" "DaemonSet"
+  "runAsUser" 65534
+  "runAsGroup" 65534
+) -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" $ne.nodeRole) -}}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: node-exporter
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "node-exporter") | indent 4 }}
+  {{- if $ksAnn }}
+  annotations:
+{{ $ksAnn | indent 4 }}
+  {{- end }}
+spec:
+  selector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" "node-exporter" | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ include "bum-common.labels" (dict "context" . "name" "node-exporter") | indent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      hostPID: true
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- with $sched }}
+{{ . | indent 6 }}
+      {{- end }}
+      securityContext:
+{{ include "bum-common.podSecurityContext" (dict "runAsUser" 65534 "runAsGroup" 65534 "omitFsGroup" true) | indent 8 }}
+      containers:
+        - name: node-exporter
+          image: {{ printf "%s:%s" $ne.image.repository $ne.image.tag | quote }}
+          imagePullPolicy: {{ $ne.image.pullPolicy }}
+          securityContext:
+{{ include "bum-common.containerSecurityContext" (dict "readOnlyRootFilesystem" true) | indent 12 }}
+          args:
+            - '--path.rootfs=/rootfs'
+            - {{ printf "--web.listen-address=:%d" $nePort | quote }}
+          resources:
+{{ include "bum-common.resources" $ne.resources | indent 12 }}
+          ports:
+            - containerPort: {{ $nePort }}
+              name: metrics
+              protocol: TCP
+          readinessProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "httpGet" "path" "/metrics" "port" $nePort "initialDelaySeconds" 10 "periodSeconds" 10) "defaultPort" $nePort) | indent 12 }}
+          livenessProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "tcpSocket" "port" $nePort "initialDelaySeconds" 20 "periodSeconds" 30) "defaultPort" $nePort) | indent 12 }}
+          volumeMounts:
+            - name: rootfs
+              mountPath: /rootfs
+              readOnly: true
+      volumes:
+        - name: rootfs
+          hostPath:
+            path: /
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: node-exporter
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "node-exporter") | indent 4 }}
+spec:
+  clusterIP: None
+  selector:
+{{ include "bum-common.selectorLabels" "node-exporter" | indent 4 }}
+  ports:
+    - name: metrics
+      port: {{ $nePort }}
+      targetPort: {{ $nePort }}
+      protocol: TCP
+{{- end }}

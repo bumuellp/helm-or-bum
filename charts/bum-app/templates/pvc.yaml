@@ -1,0 +1,29 @@
+{{- $fullname := include "bum-app.fullname" . -}}
+{{- $namespace := include "bum-common.namespace" . -}}
+{{- $persistence := default (dict) .Values.persistence -}}
+{{- range $volName := keys $persistence | sortAlpha }}
+{{- $vol := index $persistence $volName }}
+{{- if and $vol (ne $vol.enabled false) (eq $vol.type "pvc") }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "bum-app.pvcName" (dict "fullname" $fullname "key" $volName "vol" $vol) }}
+  namespace: {{ $namespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" $ "name" $fullname) | indent 4 }}
+  {{- if $vol.backup }}
+  annotations:
+    k8up.io/backup: "true"
+  {{- end }}
+spec:
+  accessModes:
+{{ toYaml (default (list "ReadWriteOnce") $vol.accessModes) | indent 4 }}
+  {{- if $vol.storageClassName }}
+  storageClassName: {{ $vol.storageClassName }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ default "10Gi" $vol.size }}
+{{- end }}
+{{- end }}

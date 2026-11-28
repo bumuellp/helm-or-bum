@@ -1,0 +1,157 @@
+{{- if .Values.vector.enabled }}
+{{- $v := .Values.vector -}}
+{{- $ns := include "bum-common.namespace" . -}}
+{{- $lokiEndpoint := default (printf "http://loki.%s.svc.cluster.local:3100" $ns) $v.lokiEndpointOverride -}}
+{{- $ksAnn := include "bum-common.kubeScoreAnnotations" (dict
+  "kind" "DaemonSet"
+  "runAsNonRoot" false
+  "runAsUser" 0
+  "runAsGroup" 0
+  "extraIgnores" (list "container-security-context-user-group-id")
+) -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" $v.nodeRole) -}}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vector
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "vector") | indent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ printf "%s-vector" $ns | trunc 63 | trimSuffix "-" }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "vector") | indent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["namespaces", "nodes", "pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ printf "%s-vector" $ns | trunc 63 | trimSuffix "-" }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "vector") | indent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ printf "%s-vector" $ns | trunc 63 | trimSuffix "-" }}
+subjects:
+  - kind: ServiceAccount
+    name: vector
+    namespace: {{ $ns }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vector-config
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "vector") | indent 4 }}
+data:
+  vector.yaml: |
+    sources:
+      kubernetes_logs:
+        type: kubernetes_logs
+
+    transforms:
+      remap_logs:
+        type: remap
+        inputs: ["kubernetes_logs"]
+        source: |
+          .namespace = .kubernetes.pod_namespace
+          .pod = .kubernetes.pod_name
+          .container = .kubernetes.container_name
+
+    sinks:
+      loki:
+        type: loki
+        inputs: ["remap_logs"]
+        endpoint: {{ $lokiEndpoint | quote }}
+        labels:
+          namespace: "{{ "{{ namespace }}" }}"
+          pod: "{{ "{{ pod }}" }}"
+          container: "{{ "{{ container }}" }}"
+        encoding:
+          codec: text
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: vector
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "vector") | indent 4 }}
+  {{- if $ksAnn }}
+  annotations:
+{{ $ksAnn | indent 4 }}
+  {{- end }}
+spec:
+  selector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" "vector" | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ include "bum-common.labels" (dict "context" . "name" "vector") | indent 8 }}
+      annotations:
+        checksum/config: {{ $lokiEndpoint | sha256sum | quote }}
+    spec:
+      serviceAccountName: vector
+      automountServiceAccountToken: true
+      {{- with $sched }}
+{{ . | indent 6 }}
+      {{- end }}
+      securityContext:
+{{ include "bum-common.podSecurityContext" (dict "runAsNonRoot" false "runAsUser" nil "runAsGroup" nil "omitFsGroup" true "seccompProfileType" "RuntimeDefault") | indent 8 }}
+      containers:
+        - name: vector
+          image: {{ printf "%s:%s" $v.image.repository $v.image.tag | quote }}
+          imagePullPolicy: {{ $v.image.pullPolicy }}
+          args: ["--config", "/etc/vector/vector.yaml"]
+          env:
+            - name: VECTOR_SELF_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          securityContext:
+{{ include "bum-common.containerSecurityContext" (dict "readOnlyRootFilesystem" true) | indent 12 }}
+          resources:
+{{ include "bum-common.resources" $v.resources | indent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/vector/vector.yaml
+              subPath: vector.yaml
+              readOnly: true
+            - name: pod-logs
+              mountPath: /var/log/pods
+              readOnly: true
+            - name: data
+              mountPath: /var/lib/vector
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: vector-config
+        - name: pod-logs
+          hostPath:
+            path: /var/log/pods
+            type: Directory
+        - name: data
+          {{- if $v.persistence.hostPath.enabled }}
+          hostPath:
+            path: {{ $v.persistence.hostPath.path }}
+            type: DirectoryOrCreate
+          {{- else }}
+          emptyDir:
+            sizeLimit: 256Mi
+          {{- end }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+{{- end }}

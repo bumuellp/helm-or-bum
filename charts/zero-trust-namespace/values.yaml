@@ -1,0 +1,38 @@
+# Default values for zero-trust-namespace.
+
+defaults:
+  podSecurityEnforce: baseline
+  podSecurityAudit: restricted
+  podSecurityWarn: restricted
+  defaultDenyIngress: true
+  defaultDenyEgress: true
+  allowDnsEgress: true
+  dnsNamespace: kube-system
+  dnsPodLabels:
+    k8s-app: kube-dns
+  defaultAllowEgress: false
+  allowSameNamespace: true
+  allowTraefik: true
+  traefikNamespace: kube-system
+  traefikPodLabels:
+    app.kubernetes.io/name: traefik
+  allowPrometheus: true
+  prometheusNamespace: monitoring
+  prometheusPodLabels:
+    app: prometheus
+  backupSchedule:
+    enabled: false
+    backupCron: "0 3 * * *"
+    checkCron: "0 4 * * 0"
+    pruneCron: "0 5 * * 0"
+    failedJobsHistoryLimit: 2
+    successfulJobsHistoryLimit: 2
+    retention:
+      keepDaily: 7
+      keepWeekly: 4
+      keepMonthly: 6
+    # Optional K8up v2 Schedule.spec.backend block (e.g. rest + repoPasswordSecretRef)
+    backend: {}
+
+# Map keyed by namespace name. Kept empty by default so consumer values merge cleanly.
+namespaces: {}

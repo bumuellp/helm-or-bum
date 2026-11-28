@@ -1,0 +1,59 @@
+{{- if .Values.traefik.middlewares.enabled }}
+{{- $mw := .Values.traefik.middlewares -}}
+{{- $ns := .Values.traefikNamespace -}}
+{{- $secNs := .Values.securityNamespace -}}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $mw.securityHeadersName }}
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $mw.securityHeadersName) | indent 4 }}
+spec:
+  headers:
+    frameDeny: true
+    contentTypeNosniff: true
+    referrerPolicy: strict-origin-when-cross-origin
+    stsSeconds: 31536000
+    stsIncludeSubdomains: true
+    stsPreload: true
+{{- if .Values.authelia.enabled }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $mw.forwardAuthName }}
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $mw.forwardAuthName) | indent 4 }}
+spec:
+  forwardAuth:
+    address: {{ printf "http://authelia.%s.svc.cluster.local:9091/api/authz/forward-auth" $secNs }}
+    trustForwardHeader: true
+    authResponseHeaders:
+      - Remote-User
+      - Remote-Groups
+      - Remote-Name
+      - Remote-Email
+{{- end }}
+{{- if .Values.crowdsec.enabled }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: {{ $mw.crowdsecWafName }}
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $mw.crowdsecWafName) | indent 4 }}
+spec:
+  plugin:
+    crowdsec:
+      enabled: true
+      crowdsecLapiScheme: http
+      crowdsecLapiHost: {{ printf "crowdsec.%s.svc.cluster.local:8080" $secNs }}
+      crowdsecLapiKeyFile: {{ $mw.crowdsecLapiKeyFile }}
+      updateIntervalSeconds: 60
+      defaultDecisionSeconds: 60
+{{- end }}
+{{- end }}

@@ -1,0 +1,40 @@
+{{- $fullname := include "bum-app.fullname" . -}}
+{{- $namespace := include "bum-common.namespace" . -}}
+{{- $persistence := default (dict) .Values.persistence -}}
+{{- range $volName := keys $persistence | sortAlpha }}
+{{- $vol := index $persistence $volName }}
+{{- if and $vol (ne $vol.enabled false) $vol.sqliteBackup $vol.sqliteBackup.enabled }}
+{{- if and (ne $vol.type "pvc") (ne $vol.type "existingClaim") }}
+  {{- fail (printf "persistence.%s.sqliteBackup requires type=pvc or type=existingClaim (got %q)" $volName (toString $vol.type)) }}
+{{- end }}
+{{- $claimName := include "bum-app.pvcName" (dict "fullname" $fullname "key" $volName "vol" $vol) }}
+{{- $uid := $.Values.security.runAsUser -}}
+{{- if and (hasKey $vol.sqliteBackup "runAsUser") (not (kindIs "invalid" $vol.sqliteBackup.runAsUser)) -}}
+  {{- $uid = $vol.sqliteBackup.runAsUser -}}
+{{- end -}}
+{{- $gid := $.Values.security.runAsGroup -}}
+{{- if and (hasKey $vol.sqliteBackup "runAsGroup") (not (kindIs "invalid" $vol.sqliteBackup.runAsGroup)) -}}
+  {{- $gid = $vol.sqliteBackup.runAsGroup -}}
+{{- end -}}
+{{- $fsGroup := $.Values.security.fsGroup -}}
+{{- if and (hasKey $vol.sqliteBackup "fsGroup") (not (kindIs "invalid" $vol.sqliteBackup.fsGroup)) -}}
+  {{- $fsGroup = $vol.sqliteBackup.fsGroup -}}
+{{- end }}
+{{ include "bum-common.sqlitePreBackupPod" (dict
+  "context" $
+  "name" (printf "%s-%s-sqlite-backup-hook" $fullname $volName)
+  "appName" $fullname
+  "namespace" $namespace
+  "claimName" $claimName
+  "dbPath" $vol.sqliteBackup.dbPath
+  "image" $vol.sqliteBackup.image
+  "nodeRole" $.Values.nodeRole
+  "nodeSelector" $.Values.nodeSelector
+  "tolerations" $.Values.tolerations
+  "affinity" $.Values.affinity
+  "runAsUser" $uid
+  "runAsGroup" $gid
+  "fsGroup" $fsGroup
+) }}
+{{- end }}
+{{- end }}

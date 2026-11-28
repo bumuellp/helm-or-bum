@@ -1,0 +1,102 @@
+suite: bum-app ingress, configmap, pvc, and prebackuppod tests
+templates:
+  - templates/service.yaml
+  - templates/pvc.yaml
+  - templates/configmap.yaml
+  - templates/ingressroute.yaml
+  - templates/prebackuppod.yaml
+tests:
+  - it: attaches protected Traefik middlewares, configmap, and K8up backup annotation
+    release:
+      name: sample-api
+      namespace: apps
+    values:
+      - ../ci/standard-values.yaml
+    asserts:
+      - template: templates/service.yaml
+        equal:
+          path: metadata.name
+          value: sample-api
+      - template: templates/configmap.yaml
+        isKind:
+          of: ConfigMap
+      - template: templates/pvc.yaml
+        equal:
+          path: metadata.annotations["k8up.io/backup"]
+          value: "true"
+      - template: templates/ingressroute.yaml
+        equal:
+          path: spec.routes[0].match
+          value: "Host(`api.example.com`)"
+      - template: templates/ingressroute.yaml
+        contains:
+          path: spec.routes[0].middlewares
+          content:
+            name: authelia-forwardauth
+            namespace: kube-system
+      - template: templates/ingressroute.yaml
+        contains:
+          path: spec.routes[0].middlewares
+          content:
+            name: crowdsec-waf
+            namespace: kube-system
+      - template: templates/prebackuppod.yaml
+        hasDocuments:
+          count: 0
+
+  - it: renders hardened non-root PreBackupPod and public-waf IngressRoute for sqlite GPU StatefulSet
+    release:
+      name: llm-gw
+      namespace: gpu-workloads
+    values:
+      - ../ci/gpu-stateful-values.yaml
+    asserts:
+      - template: templates/prebackuppod.yaml
+        isKind:
+          of: PreBackupPod
+      - template: templates/prebackuppod.yaml
+        equal:
+          path: spec.backupCommand
+          value: "sqlite3 '/data/app.db' .dump"
+      - template: templates/prebackuppod.yaml
+        equal:
+          path: spec.pod.spec.automountServiceAccountToken
+          value: false
+      - template: templates/prebackuppod.yaml
+        equal:
+          path: spec.pod.spec.securityContext.runAsNonRoot
+          value: true
+      - template: templates/prebackuppod.yaml
+        equal:
+          path: spec.pod.spec.containers[0].securityContext.readOnlyRootFilesystem
+          value: true
+      - template: templates/ingressroute.yaml
+        notContains:
+          path: spec.routes[0].middlewares
+          content:
+            name: authelia-forwardauth
+            namespace: kube-system
+      - template: templates/ingressroute.yaml
+        contains:
+          path: spec.routes[0].middlewares
+          content:
+            name: crowdsec-waf
+            namespace: kube-system
+
+  - it: uses service.ports[0].port in IngressRoute when service port differs from containerPort
+    release:
+      name: custom-port
+      namespace: apps
+    set:
+      service.ports:
+        - name: http
+          port: 80
+          targetPort: 8080
+          protocol: TCP
+      ingressRoute.enabled: true
+      ingressRoute.host: custom.example.com
+    asserts:
+      - template: templates/ingressroute.yaml
+        equal:
+          path: spec.routes[0].services[0].port
+          value: 80

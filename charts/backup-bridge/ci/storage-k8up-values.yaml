@@ -1,0 +1,42 @@
+namespaceOverride: kube-system
+nodeRole: control-plane
+
+rclone:
+  remote: "storage-crypt:"
+  config: |
+    [storage]
+    type = s3
+    provider = Other
+    env_auth = true
+
+    [storage-crypt]
+    type = crypt
+    remote = storage:example-k8s-backups
+    filename_encryption = standard
+    directory_name_encryption = true
+
+secrets:
+  existingSecret: backup-secrets
+  resticUserKey: RCLONE_RESTIC_USER
+  resticPassKey: RCLONE_RESTIC_PASS
+  cryptPasswordEnvVar: RCLONE_CONFIG_STORAGE_CRYPT_PASSWORD
+  cryptPasswordKey: RCLONE_CRYPT_PASSWORD
+  credentialsFile:
+    enabled: true
+    key: credentials.json
+    mountPath: /etc/rclone-secret/credentials.json
+    subPath: credentials.json
+
+networkPolicy:
+  enabled: true
+  allowedNamespaces:
+    - k8up-system
+    - apps
+    - security
+    - monitoring
+  restrictEgress: true
+
+k8upOperator:
+  enabled: true
+  nodeRole: control-plane
+  chartVersion: "4.8.2"

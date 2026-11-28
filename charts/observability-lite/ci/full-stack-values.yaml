@@ -1,0 +1,33 @@
+namespaceOverride: monitoring
+
+prometheus:
+  enabled: true
+  nodeRole: control-plane
+  extraScrapeConfigs:
+    - job_name: crowdsec
+      static_configs:
+        - targets: ["crowdsec.security.svc.cluster.local:6060"]
+
+grafana:
+  enabled: true
+  nodeRole: control-plane
+  sqliteBackup:
+    enabled: true
+  ingressRoute:
+    enabled: true
+    host: grafana.example.com
+    profile: protected
+
+loki:
+  enabled: true
+  nodeRole: control-plane
+
+vector:
+  enabled: true
+
+nodeExporter:
+  enabled: true
+
+amdgpuExporter:
+  enabled: true
+  nodeRole: control-plane

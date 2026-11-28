@@ -1,0 +1,55 @@
+defaults:
+  backupSchedule:
+    backend:
+      repoPasswordSecretRef:
+        name: backup-secrets
+        key: RESTIC_PASSWORD
+      rest:
+        url: "http://rclone-bridge.kube-system.svc.cluster.local:8080/"
+        userSecretRef:
+          name: backup-secrets
+          key: RCLONE_RESTIC_USER
+        passwordSecretReg:
+          name: backup-secrets
+          key: RCLONE_RESTIC_PASS
+
+namespaces:
+  apps:
+    podSecurityEnforce: baseline
+    defaultAllowEgress: true
+    backupSchedule:
+      enabled: true
+
+  # Security tier hosts hostNetwork firewall-bouncer and hostPort tarpit daemons,
+  # requiring privileged enforcement while auditing/warning at restricted.
+  security:
+    podSecurityEnforce: privileged
+    backupSchedule:
+      enabled: true
+    extraIngressRules:
+      - from:
+          - ipBlock:
+              cidr: 192.0.2.0/24
+          - ipBlock:
+              cidr: 198.51.100.0/24
+        ports:
+          - protocol: TCP
+            port: 8080
+
+  monitoring:
+    podSecurityEnforce: privileged
+    allowSameNamespace: false
+    allowPrometheus: false
+    backupSchedule:
+      enabled: true
+    extraIngressRules:
+      - from:
+          - podSelector:
+              matchLabels:
+                app: prometheus
+          - podSelector:
+              matchLabels:
+                app: grafana
+          - podSelector:
+              matchLabels:
+                app: vector

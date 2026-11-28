@@ -1,0 +1,10 @@
+---
+remote: origin
+target-branch: main
+chart-dirs:
+  - charts
+excluded-charts:
+  - bum-common
+helm-extra-args: --timeout 600s
+validate-maintainers: true
+check-version-increment: true

@@ -9,6 +9,8 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+        args: [--allow-multiple-documents]
+        exclude: ^charts/[^/]+/(templates|charts)/
       - id: check-json
       - id: mixed-line-ending
         args: [--fix=lf]
@@ -23,6 +25,7 @@ repos:
     hooks:
       - id: prettier
         types_or: [markdown, yaml, json]
+        exclude: ^charts/[^/]+/(templates|charts)/
 
   - repo: https://github.com/renovatebot/pre-commit-hooks
     rev: 44.93.5
@@ -35,5 +38,8 @@ repos:
     hooks:
       - id: commit-msg
       - id: secret-scan
+      - id: shell-lint
       - id: yaml-xml-lint
+        exclude: ^charts/[^/]+/(templates|charts)/
       - id: trivy-config
+        exclude: ^charts/[^/]+/(templates|charts)/

@@ -1,0 +1,94 @@
+suite: zero-trust-namespace policy and schedule tests
+templates:
+  - templates/namespaces.yaml
+  - templates/networkpolicies.yaml
+  - templates/k8up-schedules.yaml
+tests:
+  - it: creates multi-tier namespaces with PSA labels, network policies, and K8up v2 REST backend schedules
+    values:
+      - ../ci/multi-tier-values.yaml
+    asserts:
+      - template: templates/namespaces.yaml
+        hasDocuments:
+          count: 3
+      - template: templates/namespaces.yaml
+        documentIndex: 0
+        equal:
+          path: metadata.labels["pod-security.kubernetes.io/enforce"]
+          value: baseline
+      - template: templates/namespaces.yaml
+        documentIndex: 0
+        equal:
+          path: metadata.labels["pod-security.kubernetes.io/audit"]
+          value: restricted
+      - template: templates/namespaces.yaml
+        documentIndex: 2
+        equal:
+          path: metadata.labels["pod-security.kubernetes.io/enforce"]
+          value: privileged
+      - template: templates/networkpolicies.yaml
+        hasDocuments:
+          count: 9
+      - template: templates/k8up-schedules.yaml
+        hasDocuments:
+          count: 3
+      - template: templates/k8up-schedules.yaml
+        documentIndex: 0
+        isKind:
+          of: Schedule
+      - template: templates/k8up-schedules.yaml
+        documentIndex: 0
+        equal:
+          path: spec.backend.rest.url
+          value: "http://rclone-bridge.kube-system.svc.cluster.local:8080/"
+      - template: templates/k8up-schedules.yaml
+        documentIndex: 0
+        equal:
+          path: spec.backend.rest.passwordSecretReg.key
+          value: RCLONE_RESTIC_PASS
+
+  - it: scopes defaultDenyEgress DNS to kube-dns and supports createNamespace false and 0 history limits
+    set:
+      namespaces:
+        kube-system:
+          createNamespace: false
+          allowTraefik: false
+          allowPrometheus: false
+          backupSchedule:
+            enabled: true
+            failedJobsHistoryLimit: 0
+            successfulJobsHistoryLimit: 0
+    asserts:
+      - template: templates/namespaces.yaml
+        hasDocuments:
+          count: 0
+      - template: templates/networkpolicies.yaml
+        documentIndex: 1
+        equal:
+          path: metadata.name
+          value: default-deny-egress
+      - template: templates/networkpolicies.yaml
+        documentIndex: 1
+        equal:
+          path: spec.egress[0].to[0].namespaceSelector.matchLabels["kubernetes.io/metadata.name"]
+          value: kube-system
+      - template: templates/networkpolicies.yaml
+        documentIndex: 1
+        equal:
+          path: spec.egress[0].to[0].podSelector.matchLabels["k8s-app"]
+          value: kube-dns
+      - template: templates/networkpolicies.yaml
+        documentIndex: 1
+        contains:
+          path: spec.egress[0].ports
+          content:
+            protocol: UDP
+            port: 53
+      - template: templates/k8up-schedules.yaml
+        equal:
+          path: spec.backup.failedJobsHistoryLimit
+          value: 0
+      - template: templates/k8up-schedules.yaml
+        equal:
+          path: spec.backup.successfulJobsHistoryLimit
+          value: 0

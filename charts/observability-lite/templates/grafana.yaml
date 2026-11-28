@@ -1,0 +1,183 @@
+{{- if .Values.grafana.enabled }}
+{{- $g := .Values.grafana -}}
+{{- $ns := include "bum-common.namespace" . -}}
+{{- $ksAnn := include "bum-common.kubeScoreAnnotations" (dict
+  "kind" "Deployment"
+  "replicas" 1
+  "runAsUser" 472
+  "runAsGroup" 472
+) -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" $g.nodeRole) -}}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasources
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "grafana") | indent 4 }}
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    {{- if or .Values.prometheus.enabled .Values.loki.enabled }}
+    datasources:
+      {{- if .Values.prometheus.enabled }}
+      - name: Prometheus
+        type: prometheus
+        access: proxy
+        url: {{ printf "http://prometheus.%s.svc.cluster.local:9090" $ns }}
+        isDefault: true
+      {{- end }}
+      {{- if .Values.loki.enabled }}
+      - name: Loki
+        type: loki
+        access: proxy
+        url: {{ printf "http://loki.%s.svc.cluster.local:3100" $ns }}
+      {{- end }}
+    {{- else }}
+    datasources: []
+    {{- end }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-data-pvc
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "grafana") | indent 4 }}
+  annotations:
+    k8up.io/backup: "true"
+spec:
+  accessModes:
+    - ReadWriteOnce
+  {{- if $g.storageClassName }}
+  storageClassName: {{ $g.storageClassName }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $g.storageSize }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "grafana") | indent 4 }}
+  {{- if $ksAnn }}
+  annotations:
+{{ $ksAnn | indent 4 }}
+  {{- end }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" "grafana" | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ include "bum-common.labels" (dict "context" . "name" "grafana") | indent 8 }}
+      annotations:
+        checksum/config: {{ printf "%s-%v-%v" $ns .Values.prometheus.enabled .Values.loki.enabled | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with $sched }}
+{{ . | indent 6 }}
+      {{- end }}
+      securityContext:
+{{ include "bum-common.podSecurityContext" (dict "runAsUser" 472 "runAsGroup" 472 "fsGroup" 472) | indent 8 }}
+      containers:
+        - name: grafana
+          image: {{ printf "%s:%s" $g.image.repository $g.image.tag | quote }}
+          imagePullPolicy: {{ $g.image.pullPolicy }}
+          securityContext:
+{{ include "bum-common.containerSecurityContext" (dict "readOnlyRootFilesystem" true) | indent 12 }}
+          resources:
+{{ include "bum-common.resources" $g.resources | indent 12 }}
+          env:
+            - name: GF_SECURITY_ADMIN_USER
+              value: {{ $g.adminUser | quote }}
+            - name: GF_SECURITY_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $g.secretName }}
+                  key: {{ $g.adminPasswordKey }}
+            - name: GF_PATHS_DATA
+              value: "/var/lib/grafana"
+            - name: GF_PATHS_LOGS
+              value: "/tmp/grafana/logs"
+            - name: GF_PATHS_PLUGINS
+              value: "/var/lib/grafana/plugins"
+            - name: GF_PATHS_PROVISIONING
+              value: "/etc/grafana/provisioning"
+          ports:
+            - containerPort: 3000
+              name: http
+              protocol: TCP
+          readinessProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "httpGet" "path" "/api/health" "port" 3000 "initialDelaySeconds" 10 "periodSeconds" 10) "defaultPort" 3000) | indent 12 }}
+          livenessProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "tcpSocket" "port" 3000 "initialDelaySeconds" 20 "periodSeconds" 30) "defaultPort" 3000) | indent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/grafana
+            - name: datasources
+              mountPath: /etc/grafana/provisioning/datasources/datasources.yaml
+              subPath: datasources.yaml
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: grafana-data-pvc
+        - name: datasources
+          configMap:
+            name: grafana-datasources
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "grafana") | indent 4 }}
+spec:
+  selector:
+{{ include "bum-common.selectorLabels" "grafana" | indent 4 }}
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+      protocol: TCP
+{{- if $g.ingressRoute.enabled }}
+{{ include "bum-common.ingressRoute" (dict
+  "context" .
+  "name" "grafana"
+  "namespace" $ns
+  "serviceName" "grafana"
+  "servicePort" 3000
+  "ir" $g.ingressRoute
+) }}
+{{- end }}
+{{- if $g.sqliteBackup.enabled }}
+{{ include "bum-common.sqlitePreBackupPod" (dict
+  "context" .
+  "name" "grafana-sqlite-backup-hook"
+  "appName" "grafana"
+  "namespace" $ns
+  "claimName" "grafana-data-pvc"
+  "dbPath" "/data/grafana.db"
+  "image" $g.sqliteBackup.image
+  "nodeRole" $g.nodeRole
+  "runAsUser" 472
+  "runAsGroup" 472
+  "fsGroup" 472
+) }}
+{{- end }}
+{{- end }}

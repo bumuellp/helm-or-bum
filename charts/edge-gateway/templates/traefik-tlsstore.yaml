@@ -1,0 +1,13 @@
+{{- if .Values.traefik.tlsStore.enabled }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: TLSStore
+metadata:
+  name: default
+  namespace: {{ .Values.traefikNamespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "traefik-tlsstore") | indent 4 }}
+spec:
+  defaultCertificate:
+    secretName: {{ .Values.certManager.wildcardCertificate.secretName }}
+{{- end }}

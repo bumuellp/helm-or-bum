@@ -1,0 +1,20 @@
+{{- $fullname := include "bum-common.appFullname" . -}}
+{{- $namespace := include "bum-common.namespace" . -}}
+{{- $port := int .Values.service.port -}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ $namespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $fullname) | indent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+{{ include "bum-common.selectorLabels" $fullname | indent 4 }}
+  ports:
+    - name: restic-http
+      port: {{ $port }}
+      targetPort: {{ $port }}
+      protocol: TCP

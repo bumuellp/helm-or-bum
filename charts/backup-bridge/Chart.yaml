@@ -1,0 +1,22 @@
+apiVersion: v2
+name: backup-bridge
+description: Hardened Rclone Restic HTTP bridge with NetworkPolicy isolation and optional pinned K8up operator HelmChart CRD.
+type: application
+version: 0.1.0
+appVersion: "1.68.2"
+dependencies:
+  - name: bum-common
+    version: 0.1.0
+    repository: file://../bum-common
+maintainers:
+  - name: bumuellp
+    url: https://github.com/bumuellp
+home: https://github.com/bumuellp/helm-or-bum
+sources:
+  - https://github.com/bumuellp/helm-or-bum
+keywords:
+  - backup
+  - k8up
+  - rclone
+  - restic
+  - security

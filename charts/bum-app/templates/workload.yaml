@@ -1,0 +1,331 @@
+{{- $fullname := include "bum-app.fullname" . -}}
+{{- $namespace := include "bum-common.namespace" . -}}
+{{- $kind := default "Deployment" .Values.workload.kind -}}
+{{- $headlessName := include "bum-app.headlessServiceName" (dict "fullname" $fullname "serviceName" .Values.workload.serviceName) -}}
+{{- $defaultPort := 8080 -}}
+{{- if .Values.ports -}}
+  {{- $defaultPort = (index .Values.ports 0).containerPort -}}
+{{- end -}}
+{{- $ro := true -}}
+{{- if and (hasKey .Values.security "readOnlyRootFilesystem") (not (kindIs "invalid" .Values.security.readOnlyRootFilesystem)) -}}
+  {{- $ro = .Values.security.readOnlyRootFilesystem -}}
+{{- end -}}
+{{- $persistence := default (dict) .Values.persistence -}}
+{{- $tmpVol := index $persistence "tmp" -}}
+{{- $hasTmpPersistence := and $tmpVol (ne $tmpVol.enabled false) -}}
+{{- $mountTmp := and $ro .Values.tmpEmptyDir.enabled (not $hasTmpPersistence) -}}
+{{- $mountKfd := and .Values.gpu.amdRocm.enabled .Values.gpu.amdRocm.mountKfd -}}
+{{- $mountDri := and .Values.gpu.amdRocm.enabled .Values.gpu.amdRocm.mountDri -}}
+{{- $activeVols := list -}}
+{{- $activeMounts := list -}}
+{{- range $volName := keys $persistence | sortAlpha -}}
+  {{- $vol := index $persistence $volName -}}
+  {{- if and $vol (ne $vol.enabled false) -}}
+    {{- $activeVols = append $activeVols $volName -}}
+    {{- if $vol.mountPath -}}
+      {{- $activeMounts = append $activeMounts $volName -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+{{- $hasVolumes := or $mountTmp $mountKfd $mountDri (gt (len $activeVols) 0) -}}
+{{- $hasVolMounts := or $mountTmp $mountKfd $mountDri (gt (len $activeMounts) 0) -}}
+{{- $imgRef := "" -}}
+{{- if .Values.image.digest -}}
+  {{- $imgRef = printf "%s@%s" .Values.image.repository .Values.image.digest -}}
+{{- else -}}
+  {{- $tag := required "image.tag or image.digest is required" .Values.image.tag -}}
+  {{- $imgRef = printf "%s:%s" .Values.image.repository $tag -}}
+{{- end -}}
+{{- $suppGroups := fromYamlArray (include "bum-app.supplementalGroups" .) -}}
+{{- $podSecInput := dict
+  "runAsNonRoot" .Values.security.runAsNonRoot
+  "runAsUser" .Values.security.runAsUser
+  "runAsGroup" .Values.security.runAsGroup
+  "fsGroup" .Values.security.fsGroup
+  "supplementalGroups" $suppGroups
+  "seccompProfileType" .Values.security.seccompProfileType
+  "privileged" .Values.security.privileged
+-}}
+{{- $ctrSecInput := dict
+  "privileged" .Values.security.privileged
+  "allowPrivilegeEscalation" .Values.security.allowPrivilegeEscalation
+  "readOnlyRootFilesystem" $ro
+  "capabilitiesDrop" .Values.security.capabilitiesDrop
+  "capabilitiesAdd" .Values.security.capabilitiesAdd
+-}}
+{{- $ksInput := dict
+  "kind" $kind
+  "replicas" .Values.workload.replicas
+  "runAsNonRoot" .Values.security.runAsNonRoot
+  "runAsUser" .Values.security.runAsUser
+  "runAsGroup" .Values.security.runAsGroup
+  "privileged" .Values.security.privileged
+  "extraIgnores" .Values.kubeScore.extraIgnores
+-}}
+{{- $ksAnn := include "bum-common.kubeScoreAnnotations" $ksInput -}}
+{{- $workloadAnns := dict -}}
+{{- if $ksAnn -}}
+  {{- $_ := mergeOverwrite $workloadAnns (fromYaml $ksAnn) -}}
+{{- end -}}
+{{- if .Values.workload.annotations -}}
+  {{- $workloadAnns = mergeOverwrite $workloadAnns (deepCopy .Values.workload.annotations) -}}
+{{- end -}}
+{{- $configMaps := default (dict) .Values.configMaps -}}
+{{- $podAnns := dict -}}
+{{- if $configMaps -}}
+  {{- $_ := set $podAnns "checksum/config" (toJson $configMaps | sha256sum) -}}
+{{- end -}}
+{{- if .Values.pod.annotations -}}
+  {{- $podAnns = mergeOverwrite $podAnns (deepCopy .Values.pod.annotations) -}}
+{{- end -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" .Values.nodeRole "nodeSelector" .Values.nodeSelector "tolerations" .Values.tolerations "affinity" .Values.affinity) -}}
+{{- $envMap := default (dict) .Values.env -}}
+{{- $envSecrets := default (dict) .Values.envFromSecrets -}}
+---
+apiVersion: apps/v1
+kind: {{ $kind }}
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ $namespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $fullname) | indent 4 }}
+  {{- if $workloadAnns }}
+  annotations:
+{{ toYaml $workloadAnns | indent 4 }}
+  {{- end }}
+spec:
+  {{- if eq $kind "Deployment" }}
+  replicas: {{ int .Values.workload.replicas }}
+  {{- with .Values.workload.strategy }}
+  strategy:
+{{ toYaml . | indent 4 }}
+  {{- end }}
+  {{- else if eq $kind "StatefulSet" }}
+  serviceName: {{ $headlessName }}
+  replicas: {{ int .Values.workload.replicas }}
+  {{- with .Values.workload.strategy }}
+  updateStrategy:
+{{ toYaml . | indent 4 }}
+  {{- end }}
+  {{- else if eq $kind "DaemonSet" }}
+  {{- with .Values.workload.strategy }}
+  updateStrategy:
+{{ toYaml . | indent 4 }}
+  {{- end }}
+  {{- end }}
+  selector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" $fullname | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ include "bum-common.labels" (dict "context" . "name" $fullname "extraLabels" .Values.pod.labels) | indent 8 }}
+      {{- if $podAnns }}
+      annotations:
+{{ toYaml $podAnns | indent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: {{ .Values.pod.automountServiceAccountToken }}
+      {{- with $sched }}
+{{ . | indent 6 }}
+      {{- end }}
+      {{- if .Values.pod.serviceAccountName }}
+      serviceAccountName: {{ .Values.pod.serviceAccountName }}
+      {{- end }}
+      {{- if .Values.pod.hostNetwork }}
+      hostNetwork: true
+      {{- end }}
+      {{- if or .Values.pod.hostIPC (and .Values.gpu.amdRocm.enabled .Values.gpu.amdRocm.hostIPC) }}
+      hostIPC: true
+      {{- end }}
+      {{- if .Values.pod.hostPID }}
+      hostPID: true
+      {{- end }}
+      {{- if .Values.pod.dnsPolicy }}
+      dnsPolicy: {{ .Values.pod.dnsPolicy }}
+      {{- end }}
+      {{- $podSec := include "bum-common.podSecurityContext" $podSecInput }}
+      {{- if $podSec }}
+      securityContext:
+{{ $podSec | indent 8 }}
+      {{- end }}
+      {{- with .Values.initContainers }}
+      initContainers:
+{{ include "bum-app.hardenedContainers" . | indent 8 }}
+      {{- end }}
+      containers:
+        - name: {{ $fullname }}
+          image: {{ $imgRef | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- with .Values.command }}
+          command:
+{{ toYaml . | indent 12 }}
+          {{- end }}
+          {{- with .Values.args }}
+          args:
+{{ toYaml . | indent 12 }}
+          {{- end }}
+          {{- $ctrSec := include "bum-common.containerSecurityContext" $ctrSecInput }}
+          {{- if $ctrSec }}
+          securityContext:
+{{ $ctrSec | indent 12 }}
+          {{- end }}
+          resources:
+{{ include "bum-common.resources" .Values.resources | indent 12 }}
+          {{- if .Values.ports }}
+          ports:
+            {{- range $idx, $p := .Values.ports }}
+            - name: {{ required (printf "ports[%d].name is required" $idx) $p.name }}
+              containerPort: {{ int (required (printf "ports[%d].containerPort is required" $idx) $p.containerPort) }}
+              {{- if $p.hostPort }}
+              hostPort: {{ int $p.hostPort }}
+              {{- end }}
+              {{- if $p.protocol }}
+              protocol: {{ $p.protocol }}
+              {{- end }}
+            {{- end }}
+          {{- end }}
+          {{- $hasHsa := and .Values.gpu.amdRocm.enabled .Values.gpu.amdRocm.hsaOverrideGfxVersion (not (hasKey $envMap "HSA_OVERRIDE_GFX_VERSION")) }}
+          {{- if or $envMap $envSecrets .Values.extraEnv $hasHsa }}
+          env:
+            {{- if $hasHsa }}
+            - name: HSA_OVERRIDE_GFX_VERSION
+              value: {{ .Values.gpu.amdRocm.hsaOverrideGfxVersion | quote }}
+            {{- end }}
+            {{- range $k := keys $envMap | sortAlpha }}
+            - name: {{ $k }}
+              value: {{ index $envMap $k | quote }}
+            {{- end }}
+            {{- range $k := keys $envSecrets | sortAlpha }}
+            {{- $sec := index $envSecrets $k }}
+            - name: {{ $k }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $sec.name }}
+                  key: {{ $sec.key }}
+                  {{- if hasKey $sec "optional" }}
+                  optional: {{ $sec.optional }}
+                  {{- end }}
+            {{- end }}
+            {{- with .Values.extraEnv }}
+{{ toYaml . | indent 12 }}
+            {{- end }}
+          {{- end }}
+          {{- with .Values.envFrom }}
+          envFrom:
+{{ toYaml . | indent 12 }}
+          {{- end }}
+          {{- if .Values.probes.startup.enabled }}
+          startupProbe:
+{{ include "bum-common.probe" (dict "probe" .Values.probes.startup "defaultPort" $defaultPort) | indent 12 }}
+          {{- end }}
+          {{- if .Values.probes.readiness.enabled }}
+          readinessProbe:
+{{ include "bum-common.probe" (dict "probe" .Values.probes.readiness "defaultPort" $defaultPort) | indent 12 }}
+          {{- end }}
+          {{- if .Values.probes.liveness.enabled }}
+          livenessProbe:
+{{ include "bum-common.probe" (dict "probe" .Values.probes.liveness "defaultPort" $defaultPort) | indent 12 }}
+          {{- end }}
+          {{- if $hasVolMounts }}
+          volumeMounts:
+            {{- range $volName := $activeMounts }}
+            {{- $vol := index $persistence $volName }}
+            - name: {{ $volName }}
+              mountPath: {{ $vol.mountPath }}
+              {{- if $vol.subPath }}
+              subPath: {{ $vol.subPath }}
+              {{- end }}
+              {{- if $vol.readOnly }}
+              readOnly: true
+              {{- end }}
+            {{- end }}
+            {{- if $mountTmp }}
+            - name: tmp
+              mountPath: {{ .Values.tmpEmptyDir.mountPath }}
+            {{- end }}
+            {{- if $mountKfd }}
+            - name: kfd
+              mountPath: /dev/kfd
+            {{- end }}
+            {{- if $mountDri }}
+            - name: dri
+              mountPath: /dev/dri
+            {{- end }}
+          {{- end }}
+      {{- with .Values.extraContainers }}
+{{ include "bum-app.hardenedContainers" . | indent 8 }}
+      {{- end }}
+      {{- if $hasVolumes }}
+      volumes:
+        {{- range $volName := $activeVols }}
+        {{- $vol := index $persistence $volName }}
+        - name: {{ $volName }}
+          {{- if or (eq $vol.type "pvc") (eq $vol.type "existingClaim") }}
+          persistentVolumeClaim:
+            claimName: {{ include "bum-app.pvcName" (dict "fullname" $fullname "key" $volName "vol" $vol) }}
+          {{- else if eq $vol.type "emptyDir" }}
+          {{- if or $vol.medium $vol.sizeLimit }}
+          emptyDir:
+            {{- if $vol.medium }}
+            medium: {{ $vol.medium }}
+            {{- end }}
+            {{- if $vol.sizeLimit }}
+            sizeLimit: {{ $vol.sizeLimit }}
+            {{- end }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+          {{- else if eq $vol.type "hostPath" }}
+          hostPath:
+            path: {{ required (printf "persistence.%s.hostPath is required for type=hostPath" $volName) $vol.hostPath }}
+            {{- if $vol.hostPathType }}
+            type: {{ $vol.hostPathType }}
+            {{- end }}
+          {{- else if eq $vol.type "configMap" }}
+          configMap:
+            name: {{ include "bum-app.configMapName" (dict "fullname" $fullname "key" $volName "override" $vol.configMapName) }}
+            {{- with $vol.items }}
+            items:
+{{ toYaml . | indent 14 }}
+            {{- end }}
+          {{- else if eq $vol.type "secret" }}
+          secret:
+            secretName: {{ required (printf "persistence.%s.secretName is required for type=secret" $volName) $vol.secretName }}
+            defaultMode: {{ default 288 $vol.defaultMode }}
+            {{- with $vol.items }}
+            items:
+{{ toYaml . | indent 14 }}
+            {{- end }}
+          {{- else }}
+          {{- fail (printf "Unsupported persistence type %q for volume %q (expected pvc|existingClaim|emptyDir|hostPath|configMap|secret)" (toString $vol.type) $volName) }}
+          {{- end }}
+        {{- end }}
+        {{- if $mountTmp }}
+        {{- if or .Values.tmpEmptyDir.medium .Values.tmpEmptyDir.sizeLimit }}
+        - name: tmp
+          emptyDir:
+            {{- if .Values.tmpEmptyDir.medium }}
+            medium: {{ .Values.tmpEmptyDir.medium }}
+            {{- end }}
+            {{- if .Values.tmpEmptyDir.sizeLimit }}
+            sizeLimit: {{ .Values.tmpEmptyDir.sizeLimit }}
+            {{- end }}
+        {{- else }}
+        - name: tmp
+          emptyDir: {}
+        {{- end }}
+        {{- end }}
+        {{- if $mountKfd }}
+        - name: kfd
+          hostPath:
+            path: /dev/kfd
+            type: CharDevice
+        {{- end }}
+        {{- if $mountDri }}
+        - name: dri
+          hostPath:
+            path: /dev/dri
+            type: Directory
+        {{- end }}
+      {{- end }}

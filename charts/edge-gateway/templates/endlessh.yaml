@@ -1,0 +1,54 @@
+{{- if .Values.endlessh.enabled }}
+{{- $e := .Values.endlessh -}}
+{{- $ns := .Values.securityNamespace -}}
+{{- $ksAnn := include "bum-common.kubeScoreAnnotations" (dict
+  "kind" "DaemonSet"
+  "runAsUser" 1000
+  "runAsGroup" 1000
+) -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" $e.nodeRole) -}}
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: endlessh
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "endlessh") | indent 4 }}
+  {{- if $ksAnn }}
+  annotations:
+{{ $ksAnn | indent 4 }}
+  {{- end }}
+spec:
+  selector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" "endlessh" | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ include "bum-common.labels" (dict "context" . "name" "endlessh") | indent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with $sched }}
+{{ . | indent 6 }}
+      {{- end }}
+      securityContext:
+{{ include "bum-common.podSecurityContext" (dict "runAsUser" 1000 "runAsGroup" 1000 "omitFsGroup" true) | indent 8 }}
+      containers:
+        - name: endlessh
+          image: {{ printf "%s:%s" $e.image.repository $e.image.tag | quote }}
+          imagePullPolicy: {{ $e.image.pullPolicy }}
+          args:
+            - {{ printf "-port=%d" (int $e.containerPort) | quote }}
+            - {{ printf "-msdelay=%d" (int $e.msDelay) | quote }}
+            - "-logtostderr"
+          securityContext:
+{{ include "bum-common.containerSecurityContext" (dict "readOnlyRootFilesystem" true) | indent 12 }}
+          resources:
+{{ include "bum-common.resources" $e.resources | indent 12 }}
+          ports:
+            - name: ssh-22
+              hostPort: {{ int $e.hostPort }}
+              containerPort: {{ int $e.containerPort }}
+              protocol: TCP
+{{- end }}

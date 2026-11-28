@@ -1,0 +1,42 @@
+{{- $namespaces := default (dict) .Values.namespaces -}}
+{{- range $nsName := keys $namespaces | sortAlpha }}
+{{- $ns := default (dict) (index $namespaces $nsName) }}
+{{- $defSched := $.Values.defaults.backupSchedule }}
+{{- $nsSched := default (dict) $ns.backupSchedule }}
+{{- $enabled := $defSched.enabled }}
+{{- if and (hasKey $nsSched "enabled") (not (kindIs "invalid" $nsSched.enabled)) }}{{- $enabled = $nsSched.enabled }}{{- end }}
+{{- if $enabled }}
+{{- $ret := mergeOverwrite (deepCopy $defSched.retention) (deepCopy (default (dict) $nsSched.retention)) }}
+{{- $backend := mergeOverwrite (deepCopy (default (dict) $defSched.backend)) (deepCopy (default (dict) $nsSched.backend)) }}
+{{- $failedLimit := $defSched.failedJobsHistoryLimit }}
+{{- if and (hasKey $nsSched "failedJobsHistoryLimit") (not (kindIs "invalid" $nsSched.failedJobsHistoryLimit)) }}{{- $failedLimit = $nsSched.failedJobsHistoryLimit }}{{- end }}
+{{- $successLimit := $defSched.successfulJobsHistoryLimit }}
+{{- if and (hasKey $nsSched "successfulJobsHistoryLimit") (not (kindIs "invalid" $nsSched.successfulJobsHistoryLimit)) }}{{- $successLimit = $nsSched.successfulJobsHistoryLimit }}{{- end }}
+{{- $schedName := printf "%s-backup-schedule" $nsName | trunc 63 | trimSuffix "-" }}
+---
+apiVersion: k8up.io/v1
+kind: Schedule
+metadata:
+  name: {{ $schedName }}
+  namespace: {{ $nsName }}
+  labels:
+{{ include "bum-common.labels" (dict "context" $ "name" $schedName) | indent 4 }}
+spec:
+  {{- if $backend }}
+  backend:
+{{ toYaml $backend | indent 4 }}
+  {{- end }}
+  backup:
+    schedule: {{ default $defSched.backupCron $nsSched.backupCron | quote }}
+    failedJobsHistoryLimit: {{ int $failedLimit }}
+    successfulJobsHistoryLimit: {{ int $successLimit }}
+  check:
+    schedule: {{ default $defSched.checkCron $nsSched.checkCron | quote }}
+  prune:
+    schedule: {{ default $defSched.pruneCron $nsSched.pruneCron | quote }}
+    retention:
+      keepDaily: {{ int $ret.keepDaily }}
+      keepWeekly: {{ int $ret.keepWeekly }}
+      keepMonthly: {{ int $ret.keepMonthly }}
+{{- end }}
+{{- end }}

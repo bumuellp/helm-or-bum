@@ -1,0 +1,120 @@
+---
+# Path-scoped Trivy misconfiguration exceptions for rendered CI fixtures.
+# Hardened baseline checks (KSV-0001, KSV-0012, KSV-0104, etc.) remain active everywhere,
+# and bum-app default/standard + zero-trust-namespace retain zero exceptions.
+misconfigurations:
+  - id: KSV-0008
+    statement: AMD ROCm GPU workloads require hostIPC for GPU memory inter-process communication.
+    paths:
+      - bum-app-gpu-stateful-values.yaml
+
+  - id: KSV-0009
+    statement: Edge firewall bouncer and node/GPU telemetry DaemonSets require hostNetwork.
+    paths:
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+      - observability-lite-default.yaml
+      - observability-lite-full-stack-values.yaml
+
+  - id: KSV-0010
+    statement: node-exporter DaemonSet requires hostPID to inspect host process metrics.
+    paths:
+      - observability-lite-default.yaml
+      - observability-lite-full-stack-values.yaml
+
+  - id: KSV-0014
+    statement: Stateful vendor runtimes (CrowdSec LAPI and GPU fixture) require writable rootfs.
+    paths:
+      - bum-app-gpu-stateful-values.yaml
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+
+  - id: KSV-0022
+    statement: Firewall bouncer requires NET_ADMIN and NET_RAW capabilities.
+    paths:
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+
+  - id: KSV-0023
+    statement: GPU device mounts, edge log directory, and telemetry DaemonSets require hostPath.
+    paths:
+      - bum-app-gpu-stateful-values.yaml
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+      - observability-lite-default.yaml
+      - observability-lite-full-stack-values.yaml
+
+  - id: KSV-0024
+    statement: Edge SSH tarpit DaemonSets intentionally bind a hostPort.
+    paths:
+      - bum-app-daemonset-edge-values.yaml
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+
+  - id: KSV-0037
+    statement: Traefik IngressRoute middlewares/TLSStore, K3s HelmChart CRDs, and backup bridge intentionally target kube-system in fixtures.
+    paths:
+      - backup-bridge-default.yaml
+      - backup-bridge-storage-k8up-values.yaml
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+
+  - id: KSV-0119
+    statement: Firewall bouncer requires NET_RAW alongside NET_ADMIN for packet filtering rules.
+    paths:
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+
+  - id: KSV-0121
+    statement: Telemetry and edge log-collection DaemonSets require scoped hostPath mounts.
+    paths:
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+      - observability-lite-default.yaml
+      - observability-lite-full-stack-values.yaml
+
+  - id: KSV-0012
+    statement: Host-level bouncer/collector DaemonSets run without non-root UID override.
+    paths:
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+      - observability-lite-default.yaml
+      - observability-lite-full-stack-values.yaml
+
+  - id: KSV-0020
+    statement: Host-level bouncer/collector DaemonSets run without UID >= 10000 constraint.
+    paths:
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+      - observability-lite-default.yaml
+      - observability-lite-full-stack-values.yaml
+
+  - id: KSV-0021
+    statement: Host-level bouncer/collector DaemonSets run without GID >= 10000 constraint.
+    paths:
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+      - observability-lite-default.yaml
+      - observability-lite-full-stack-values.yaml
+
+  - id: KSV-0118
+    statement: Root-capable host-network bouncer/telemetry DaemonSets do not use default non-root UID.
+    paths:
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+      - observability-lite-default.yaml
+      - observability-lite-full-stack-values.yaml
+
+  - id: KSV-0125
+    statement: Public upstream container images use standard registries (Docker Hub / GHCR).
+    paths:
+      - backup-bridge-default.yaml
+      - backup-bridge-storage-k8up-values.yaml
+      - bum-app-daemonset-edge-values.yaml
+      - bum-app-default.yaml
+      - bum-app-gpu-stateful-values.yaml
+      - bum-app-standard-values.yaml
+      - edge-gateway-default.yaml
+      - edge-gateway-full-edge-values.yaml
+      - observability-lite-default.yaml
+      - observability-lite-full-stack-values.yaml

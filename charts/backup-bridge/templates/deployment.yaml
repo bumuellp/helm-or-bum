@@ -1,0 +1,114 @@
+{{- $fullname := include "bum-common.appFullname" . -}}
+{{- $namespace := include "bum-common.namespace" . -}}
+{{- $cmName := printf "%s-config" $fullname | trunc 63 | trimSuffix "-" -}}
+{{- $port := int .Values.service.port -}}
+{{- $ksAnn := include "bum-common.kubeScoreAnnotations" (dict
+  "kind" "Deployment"
+  "replicas" .Values.replicas
+  "runAsNonRoot" .Values.security.runAsNonRoot
+  "runAsUser" .Values.security.runAsUser
+  "runAsGroup" .Values.security.runAsGroup
+  "extraIgnores" .Values.kubeScore.extraIgnores
+) -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" .Values.nodeRole "nodeSelector" .Values.nodeSelector "tolerations" .Values.tolerations "affinity" .Values.affinity) -}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ $namespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $fullname) | indent 4 }}
+  {{- if $ksAnn }}
+  annotations:
+{{ $ksAnn | indent 4 }}
+  {{- end }}
+spec:
+  replicas: {{ int .Values.replicas }}
+  selector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" $fullname | indent 6 }}
+  template:
+    metadata:
+      labels:
+{{ include "bum-common.labels" (dict "context" . "name" $fullname) | indent 8 }}
+      annotations:
+        checksum/config: {{ .Values.rclone.config | sha256sum | quote }}
+    spec:
+      automountServiceAccountToken: false
+      {{- with $sched }}
+{{ . | indent 6 }}
+      {{- end }}
+      securityContext:
+{{ include "bum-common.podSecurityContext" .Values.security | indent 8 }}
+      containers:
+        - name: rclone
+          image: {{ printf "%s:%s" .Values.image.repository .Values.image.tag | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command:
+            - rclone
+            - serve
+            - restic
+            - {{ .Values.rclone.remote | quote }}
+            - --addr
+            - {{ printf "0.0.0.0:%d" $port | quote }}
+            - --config
+            - /etc/rclone/rclone.conf
+          env:
+            - name: RCLONE_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: {{ .Values.secrets.resticUserKey }}
+            - name: RCLONE_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: {{ .Values.secrets.resticPassKey }}
+            {{- if and .Values.secrets.cryptPasswordEnvVar .Values.secrets.cryptPasswordKey }}
+            - name: {{ .Values.secrets.cryptPasswordEnvVar }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: {{ .Values.secrets.cryptPasswordKey }}
+            {{- end }}
+          ports:
+            - containerPort: {{ $port }}
+              name: restic-http
+              protocol: TCP
+          readinessProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "tcpSocket" "port" $port "initialDelaySeconds" 5 "periodSeconds" 10) "defaultPort" $port) | indent 12 }}
+          resources:
+{{ include "bum-common.resources" .Values.resources | indent 12 }}
+          securityContext:
+{{ include "bum-common.containerSecurityContext" .Values.security | indent 12 }}
+          volumeMounts:
+            - name: rclone-config
+              mountPath: /etc/rclone
+              readOnly: true
+            {{- if .Values.secrets.credentialsFile.enabled }}
+            - name: rclone-secret
+              mountPath: {{ .Values.secrets.credentialsFile.mountPath }}
+              {{- if .Values.secrets.credentialsFile.subPath }}
+              subPath: {{ .Values.secrets.credentialsFile.subPath }}
+              {{- end }}
+              readOnly: true
+            {{- end }}
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: rclone-config
+          configMap:
+            name: {{ $cmName }}
+        {{- if .Values.secrets.credentialsFile.enabled }}
+        - name: rclone-secret
+          secret:
+            secretName: {{ .Values.secrets.existingSecret }}
+            defaultMode: {{ default 288 .Values.secrets.credentialsFile.defaultMode }}
+            items:
+              - key: {{ .Values.secrets.credentialsFile.key }}
+                path: {{ .Values.secrets.credentialsFile.subPath | default .Values.secrets.credentialsFile.key }}
+        {{- end }}
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

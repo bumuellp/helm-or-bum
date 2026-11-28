@@ -1,0 +1,27 @@
+{{- $namespaces := default (dict) .Values.namespaces -}}
+{{- range $nsName := keys $namespaces | sortAlpha }}
+{{- $ns := default (dict) (index $namespaces $nsName) }}
+{{- if ne $ns.createNamespace false }}
+{{- $psaEnforce := default $.Values.defaults.podSecurityEnforce $ns.podSecurityEnforce }}
+{{- $psaAudit := default $.Values.defaults.podSecurityAudit $ns.podSecurityAudit }}
+{{- $psaWarn := default $.Values.defaults.podSecurityWarn $ns.podSecurityWarn }}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $nsName }}
+  labels:
+    pod-security.kubernetes.io/enforce: {{ $psaEnforce }}
+    pod-security.kubernetes.io/audit: {{ $psaAudit }}
+    pod-security.kubernetes.io/warn: {{ $psaWarn }}
+    app.kubernetes.io/managed-by: {{ $.Release.Service | quote }}
+    helm.sh/chart: {{ include "bum-common.chart" $ | quote }}
+    {{- with $ns.labels }}
+{{ toYaml . | indent 4 }}
+    {{- end }}
+  {{- with $ns.annotations }}
+  annotations:
+{{ toYaml . | indent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}

@@ -14,3 +14,8 @@ Thumbs.db
 *.swp
 *.swo
 *~
+
+# Helm chart build artifacts and vendored local library deps
+*.tgz
+charts/*/charts/
+charts/*/Chart.lock

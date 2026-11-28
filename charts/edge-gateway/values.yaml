@@ -1,0 +1,160 @@
+# Default values for edge-gateway.
+
+domain: example.com
+securityNamespace: security
+traefikNamespace: kube-system
+
+traefik:
+  helmChartConfig:
+    enabled: false
+    nodeRole: edge
+    allowCrossNamespace: false
+    crowdsecPluginVersion: v1.4.3
+    crowdsecKeySecretName: traefik-crowdsec-secret
+  middlewares:
+    enabled: true
+    securityHeadersName: default-security-headers
+    forwardAuthName: authelia-forwardauth
+    crowdsecWafName: crowdsec-waf
+    crowdsecLapiKeyFile: /etc/traefik/crowdsec/crowdsec-lapi-key
+  tlsStore:
+    enabled: true
+
+certManager:
+  helmCharts:
+    enabled: false
+    namespace: cert-manager
+    helmChartNamespace: kube-system
+    clusterResourceNamespace: ""
+    repo: https://charts.jetstack.io
+    chart: cert-manager
+    version: v1.17.2
+    webhook:
+      enabled: false
+      name: cert-manager-webhook
+      repo: https://example.github.io/webhook
+      chart: cert-manager-webhook
+      version: 0.2.0
+      groupName: acme.example.com
+  clusterIssuer:
+    enabled: true
+    name: letsencrypt-wildcard
+    email: ops@example.com
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretName: letsencrypt-account-key
+    solver:
+      type: dns01Webhook # dns01Webhook | http01
+      http01IngressClass: traefik
+      dns01Webhook:
+        groupName: acme.example.com
+        solverName: dns-webhook
+        config: {}
+  wildcardCertificate:
+    enabled: true
+    name: wildcard-tls
+    secretName: wildcard-tls
+    dnsNames: [] # defaults to [<domain>, *.<domain>] for dns01Webhook or [<domain>] for http01
+
+authelia:
+  enabled: true
+  subdomain: auth
+  nodeRole: ""
+  image:
+    repository: authelia/authelia
+    tag: "4.39.0"
+    pullPolicy: Always
+  timezone: UTC
+  secretName: security-secrets
+  usersSecretName: authelia-users-secret
+  storageSize: 1Gi
+  storageClassName: ""
+  ingressRoute:
+    # Leave empty to automatically attach security-headers + crowdsec-waf (when crowdsec.enabled is true).
+    profile: ""
+  sqliteBackup:
+    enabled: true
+    image: keinos/sqlite3:3.47.2
+  resources:
+    requests:
+      cpu: 20m
+      memory: 50Mi
+      ephemeral-storage: 50Mi
+    limits:
+      cpu: 200m
+      memory: 120Mi
+      ephemeral-storage: 100Mi
+  configOverride: ""
+
+crowdsec:
+  enabled: true
+  nodeRole: edge
+  enrollInstanceName: edge-gateway
+  supplementalGroups: []
+  logDir: /var/log
+  image:
+    repository: crowdsecurity/crowdsec
+    tag: v1.8.0
+    pullPolicy: Always
+  collections: >-
+    crowdsecurity/linux crowdsecurity/sshd crowdsecurity/traefik
+    crowdsecurity/iptables crowdsecurity/endlessh LePresidente/authelia
+    crowdsecurity/base-http-scenarios crowdsecurity/http-cve
+    crowdsecurity/whitelist-good-actors
+  parsers: "crowdsecurity/geoip-enrich"
+  secretName: security-secrets
+  storageSize: 1Gi
+  storageClassName: ""
+  resources:
+    requests:
+      cpu: 50m
+      memory: 150Mi
+      ephemeral-storage: 100Mi
+    limits:
+      cpu: 300m
+      memory: 350Mi
+      ephemeral-storage: 500Mi
+  acquisYaml: |
+    filenames:
+      - /var/log/auth.log
+      - /var/log/syslog
+    labels:
+      type: syslog
+
+crowdsecBouncer:
+  enabled: true
+  nodeRole: edge
+  image:
+    repository: crowdsecurity/firewall-bouncer
+    tag: v0.0.36
+    pullPolicy: Always
+  secretName: security-secrets
+  bouncerKeySecretKey: CROWDSEC_BOUNCER_KEY_FIREWALL
+  resources:
+    requests:
+      cpu: 10m
+      memory: 20Mi
+      ephemeral-storage: 10Mi
+    limits:
+      cpu: 100m
+      memory: 50Mi
+      ephemeral-storage: 50Mi
+
+endlessh:
+  enabled: true
+  nodeRole: edge
+  image:
+    repository: shizunge/endlessh-go
+    tag: "2026.0730.0"
+    pullPolicy: Always
+  hostPort: 22
+  containerPort: 2222
+  msDelay: 10000
+  resources:
+    requests:
+      cpu: 5m
+      memory: 10Mi
+      ephemeral-storage: 10Mi
+    limits:
+      cpu: 50m
+      memory: 25Mi
+      ephemeral-storage: 50Mi
