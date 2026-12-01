@@ -16,7 +16,10 @@
           "type": "object",
           "properties": {
             "enabled": { "type": "boolean" },
-            "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+            "nodeRole": {
+              "type": "string",
+              "enum": ["control-plane", "edge", "all", ""]
+            },
             "allowCrossNamespace": { "type": "boolean" },
             "crowdsecPluginVersion": { "type": "string" },
             "crowdsecKeySecretName": { "type": "string" }
@@ -41,7 +44,10 @@
             "solver": {
               "type": "object",
               "properties": {
-                "type": { "type": "string", "enum": ["dns01Webhook", "http01"] },
+                "type": {
+                  "type": "string",
+                  "enum": ["dns01Webhook", "http01"]
+                },
                 "http01IngressClass": { "type": "string" },
                 "dns01Webhook": { "type": "object" }
               }
@@ -56,7 +62,10 @@
       "properties": {
         "enabled": { "type": "boolean" },
         "subdomain": { "type": "string" },
-        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "nodeRole": {
+          "type": "string",
+          "enum": ["control-plane", "edge", "all", ""]
+        },
         "image": { "type": "object" },
         "timezone": { "type": "string" },
         "secretName": { "type": "string" },
@@ -73,9 +82,15 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "nodeRole": {
+          "type": "string",
+          "enum": ["control-plane", "edge", "all", ""]
+        },
         "enrollInstanceName": { "type": "string" },
-        "supplementalGroups": { "type": "array", "items": { "type": "integer" } },
+        "supplementalGroups": {
+          "type": "array",
+          "items": { "type": "integer" }
+        },
         "logDir": { "type": "string" },
         "image": { "type": "object" },
         "collections": { "type": "string" },
@@ -91,7 +106,10 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "nodeRole": {
+          "type": "string",
+          "enum": ["control-plane", "edge", "all", ""]
+        },
         "image": { "type": "object" },
         "secretName": { "type": "string" },
         "bouncerKeySecretKey": { "type": "string" },
@@ -102,7 +120,10 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "nodeRole": {
+          "type": "string",
+          "enum": ["control-plane", "edge", "all", ""]
+        },
         "image": { "type": "object" },
         "hostPort": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "containerPort": { "type": "integer", "minimum": 1, "maximum": 65535 },

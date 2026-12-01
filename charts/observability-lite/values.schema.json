@@ -10,7 +10,10 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "nodeRole": {
+          "type": "string",
+          "enum": ["control-plane", "edge", "all", ""]
+        },
         "image": { "type": "object" },
         "scrapeInterval": { "type": "string" },
         "evaluationInterval": { "type": "string" },
@@ -25,7 +28,10 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "nodeRole": {
+          "type": "string",
+          "enum": ["control-plane", "edge", "all", ""]
+        },
         "image": { "type": "object" },
         "adminUser": { "type": "string" },
         "secretName": { "type": "string" },
@@ -42,7 +48,10 @@
             "host": { "type": "string" },
             "hosts": { "type": "array", "items": { "type": "string" } },
             "match": { "type": "string" },
-            "profile": { "type": "string", "enum": ["protected", "public-waf", "public", "custom"] },
+            "profile": {
+              "type": "string",
+              "enum": ["protected", "public-waf", "public", "custom"]
+            },
             "middlewareNamespace": { "type": "string" },
             "middlewares": { "type": "array", "items": { "type": "string" } },
             "extraMiddlewares": { "type": "array" },
@@ -55,7 +64,10 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "nodeRole": {
+          "type": "string",
+          "enum": ["control-plane", "edge", "all", ""]
+        },
         "image": { "type": "object" },
         "retentionPeriod": { "type": "string" },
         "storageSize": { "type": "string" },
@@ -67,7 +79,10 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "nodeRole": {
+          "type": "string",
+          "enum": ["control-plane", "edge", "all", ""]
+        },
         "lokiEndpointOverride": { "type": "string" },
         "persistence": { "type": "object" },
         "image": { "type": "object" },
@@ -78,7 +93,10 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "nodeRole": {
+          "type": "string",
+          "enum": ["control-plane", "edge", "all", ""]
+        },
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
         "image": { "type": "object" },
         "resources": { "type": "object" }
@@ -88,9 +106,15 @@
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
-        "nodeRole": { "type": "string", "enum": ["control-plane", "edge", "all", ""] },
+        "nodeRole": {
+          "type": "string",
+          "enum": ["control-plane", "edge", "all", ""]
+        },
         "privileged": { "type": "boolean" },
-        "kubeScoreExtraIgnores": { "type": "array", "items": { "type": "string" } },
+        "kubeScoreExtraIgnores": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "image": { "type": "object" },
         "resources": { "type": "object" }
       }

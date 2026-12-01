@@ -8,9 +8,18 @@
     "defaults": {
       "type": "object",
       "properties": {
-        "podSecurityEnforce": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
-        "podSecurityAudit": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
-        "podSecurityWarn": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
+        "podSecurityEnforce": {
+          "type": "string",
+          "enum": ["privileged", "baseline", "restricted"]
+        },
+        "podSecurityAudit": {
+          "type": "string",
+          "enum": ["privileged", "baseline", "restricted"]
+        },
+        "podSecurityWarn": {
+          "type": "string",
+          "enum": ["privileged", "baseline", "restricted"]
+        },
         "defaultDenyIngress": { "type": "boolean" },
         "defaultDenyEgress": { "type": "boolean" },
         "allowDnsEgress": { "type": "boolean" },
@@ -35,9 +44,18 @@
           "createNamespace": { "type": "boolean" },
           "labels": { "type": "object" },
           "annotations": { "type": "object" },
-          "podSecurityEnforce": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
-          "podSecurityAudit": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
-          "podSecurityWarn": { "type": "string", "enum": ["privileged", "baseline", "restricted"] },
+          "podSecurityEnforce": {
+            "type": "string",
+            "enum": ["privileged", "baseline", "restricted"]
+          },
+          "podSecurityAudit": {
+            "type": "string",
+            "enum": ["privileged", "baseline", "restricted"]
+          },
+          "podSecurityWarn": {
+            "type": "string",
+            "enum": ["privileged", "baseline", "restricted"]
+          },
           "defaultDenyIngress": { "type": "boolean" },
           "defaultDenyEgress": { "type": "boolean" },
           "allowDnsEgress": { "type": "boolean" },

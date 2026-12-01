@@ -11,7 +11,10 @@
     "workload": {
       "type": "object",
       "properties": {
-        "kind": { "type": "string", "enum": ["Deployment", "StatefulSet", "DaemonSet"] },
+        "kind": {
+          "type": "string",
+          "enum": ["Deployment", "StatefulSet", "DaemonSet"]
+        },
         "replicas": { "type": "integer", "minimum": 0 },
         "strategy": { "type": "object" },
         "serviceName": { "type": "string" },
@@ -46,7 +49,10 @@
           "properties": {
             "enabled": { "type": "boolean" },
             "hostIPC": { "type": "boolean" },
-            "supplementalGroups": { "type": "array", "items": { "type": "integer" } },
+            "supplementalGroups": {
+              "type": "array",
+              "items": { "type": "integer" }
+            },
             "hsaOverrideGfxVersion": { "type": "string" },
             "mountKfd": { "type": "boolean" },
             "mountDri": { "type": "boolean" }
@@ -61,7 +67,10 @@
         "repository": { "type": "string", "minLength": 1 },
         "tag": { "type": "string" },
         "digest": { "type": "string" },
-        "pullPolicy": { "type": "string", "enum": ["Always", "IfNotPresent", "Never"] }
+        "pullPolicy": {
+          "type": "string",
+          "enum": ["Always", "IfNotPresent", "Never"]
+        }
       }
     },
     "command": { "type": "array", "items": { "type": "string" } },
@@ -78,8 +87,14 @@
         "runAsUser": { "type": ["integer", "null"], "minimum": 0 },
         "runAsGroup": { "type": ["integer", "null"], "minimum": 0 },
         "fsGroup": { "type": ["integer", "null"], "minimum": 0 },
-        "supplementalGroups": { "type": "array", "items": { "type": "integer" } },
-        "seccompProfileType": { "type": "string", "enum": ["RuntimeDefault", "Localhost", "Unconfined", "none"] },
+        "supplementalGroups": {
+          "type": "array",
+          "items": { "type": "integer" }
+        },
+        "seccompProfileType": {
+          "type": "string",
+          "enum": ["RuntimeDefault", "Localhost", "Unconfined", "none"]
+        },
         "readOnlyRootFilesystem": { "type": "boolean" },
         "allowPrivilegeEscalation": { "type": "boolean" },
         "privileged": { "type": "boolean" },
@@ -140,7 +155,10 @@
         "host": { "type": "string" },
         "hosts": { "type": "array", "items": { "type": "string" } },
         "match": { "type": "string" },
-        "profile": { "type": "string", "enum": ["protected", "public-waf", "public", "custom"] },
+        "profile": {
+          "type": "string",
+          "enum": ["protected", "public-waf", "public", "custom"]
+        },
         "middlewareNamespace": { "type": "string" },
         "middlewares": { "type": "array", "items": { "type": "string" } },
         "extraMiddlewares": { "type": "array" },
