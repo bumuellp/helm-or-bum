@@ -93,6 +93,10 @@ spec:
 ## Local Validation
 
 ```bash
-bash scripts/lint-and-test.sh
-bash scripts/audit-charts.sh
+helm lint --strict charts/bum-common
+for chart in charts/bum-app charts/zero-trust-namespace charts/backup-bridge charts/edge-gateway charts/observability-lite; do
+  helm dependency update "$chart"
+  helm lint --strict "$chart"
+  helm unittest "$chart"
+done
 ```

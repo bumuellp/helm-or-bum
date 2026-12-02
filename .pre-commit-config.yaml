@@ -34,7 +34,7 @@ repos:
         files: ^(renovate-config\.json|\.github/renovate\.json)$
 
   - repo: https://github.com/bumuellp/cabumtain-hook
-    rev: v1.5.0
+    rev: v1.9.1
     hooks:
       - id: commit-msg
       - id: secret-scan
