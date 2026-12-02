@@ -20,7 +20,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: bumuellp/lights-camera-bum-action/.github/workflows/release-helm-charts.yml@87c0c08107ec5c764ee08908b0d10653a4dd4872  # v1.19.0
+    uses: bumuellp/lights-camera-bum-action/.github/workflows/release-helm-charts.yml@87c0c08107ec5c764ee08908b0d10653a4dd4872 # v1.19.0
     with:
       chart-namespaces: |
         bum-app=apps
