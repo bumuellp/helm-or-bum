@@ -2,12 +2,10 @@
 name: Helm CI & Shift-Left Audit
 
 "on":
-  workflow_call:
   push:
     branches: [main]
     paths:
       - "charts/**"
-      - "scripts/**"
       - "ct.yaml"
       - "trivy.yaml"
       - ".trivyignore*"
@@ -16,69 +14,26 @@ name: Helm CI & Shift-Left Audit
     branches: [main]
     paths:
       - "charts/**"
-      - "scripts/**"
       - "ct.yaml"
       - "trivy.yaml"
       - ".trivyignore*"
       - ".github/workflows/helm-ci.yml"
 
-permissions: {}
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
 
 jobs:
-  lint-and-test:
-    name: Lint, Schema & Unit Tests
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - name: Set up Helm
-        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
-        with:
-          version: v3.17.3
-
-      - name: Install helm-unittest
-        run: bash scripts/install-helm-unittest.sh
-
-      - name: Set up chart-testing
-        uses: helm/chart-testing-action@0d28d3144d3a25ea2cc349d6e59901c4ff469b3b # v2.7.0
-
-      - name: Lint & Unit Test Charts
-        run: bash scripts/lint-and-test.sh
-
-      - name: Run chart-testing (ct lint) on PR
-        if: github.event_name == 'pull_request'
-        run: ct lint --config ct.yaml
-
-  shift-left-audit:
-    name: Kubeconform, Kube-score & Trivy Audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout Code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Set up Helm
-        uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4
-        with:
-          version: v3.17.3
-
-      - name: Install Verified Audit Tools
-        run: bash scripts/install-audit-tools.sh
-
-      - name: Render & Audit All Charts
-        run: bash scripts/audit-charts.sh
+  helm-ci:
+    uses: bumuellp/lights-camera-bum-action/.github/workflows/helm-ci.yml@87c0c08107ec5c764ee08908b0d10653a4dd4872 # v1.19.0
+    with:
+      chart-namespaces: |
+        bum-app=apps
+        backup-bridge=kube-system
+        observability-lite=monitoring
+      chart-kube-score-ignores: "zero-trust-namespace=pod-networkpolicy,networkpolicy-targets-pod"
+      combined-kube-score: |
+        ns charts/zero-trust-namespace charts/zero-trust-namespace/ci/multi-tier-values.yaml
+        sample-api charts/bum-app charts/bum-app/ci/standard-values.yaml
+        rclone-bridge charts/backup-bridge charts/backup-bridge/ci/storage-k8up-values.yaml
+        edge charts/edge-gateway charts/edge-gateway/ci/full-edge-values.yaml
+        obs charts/observability-lite charts/observability-lite/ci/full-stack-values.yaml
