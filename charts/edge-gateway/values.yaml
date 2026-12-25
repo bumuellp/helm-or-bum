@@ -48,7 +48,8 @@ certManager:
     server: https://acme-v02.api.letsencrypt.org/directory
     privateKeySecretName: letsencrypt-account-key
     solver:
-      type: dns01Webhook # dns01Webhook | http01
+      # dns01Webhook | http01
+      type: dns01Webhook
       http01IngressClass: traefik
       dns01Webhook:
         groupName: acme.example.com
@@ -58,7 +59,8 @@ certManager:
     enabled: true
     name: wildcard-tls
     secretName: wildcard-tls
-    dnsNames: [] # defaults to [<domain>, *.<domain>] for dns01Webhook or [<domain>] for http01
+    # defaults to [<domain>, *.<domain>] for dns01Webhook or [<domain>] for http01
+    dnsNames: []
 
 authelia:
   enabled: true
