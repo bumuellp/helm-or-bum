@@ -4,10 +4,12 @@
 {{- $ksAnn := include "bum-common.kubeScoreAnnotations" (dict
   "kind" "StatefulSet"
   "replicas" 1
-  "runAsUser" 1000
-  "runAsGroup" 1000
-  "extraIgnores" (list "container-security-context-readonlyrootfilesystem")
+  "runAsNonRoot" false
+  "runAsUser" 0
+  "runAsGroup" 0
+  "extraIgnores" (list "container-security-context-readonlyrootfilesystem" "container-security-context-user-group-id")
 ) -}}
+{{- $acquis := tpl $c.acquisYaml . -}}
 {{- $sched := include "bum-common.scheduling" (dict "nodeRole" $c.nodeRole) -}}
 ---
 apiVersion: v1
@@ -19,7 +21,7 @@ metadata:
 {{ include "bum-common.labels" (dict "context" . "name" "crowdsec") | indent 4 }}
 data:
   acquis.yaml: |-
-{{ $c.acquisYaml | indent 4 }}
+{{ $acquis | indent 4 }}
 ---
 apiVersion: v1
 kind: PersistentVolumeClaim
@@ -60,26 +62,16 @@ spec:
       labels:
 {{ include "bum-common.labels" (dict "context" . "name" "crowdsec") | indent 8 }}
       annotations:
-        checksum/config: {{ $c.acquisYaml | sha256sum | quote }}
+        checksum/config: {{ $acquis | sha256sum | quote }}
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false
       {{- with $sched }}
 {{ . | indent 6 }}
       {{- end }}
+      # Root without any capability: the image keeps its hub files readable by root only, and so are container logs.
       securityContext:
-{{ include "bum-common.podSecurityContext" (dict "runAsUser" 1000 "runAsGroup" 1000 "fsGroup" 1000 "supplementalGroups" $c.supplementalGroups) | indent 8 }}
-      initContainers:
-        - name: init-crowdsec-etc
-          image: {{ printf "%s:%s" $c.image.repository $c.image.tag | quote }}
-          imagePullPolicy: {{ $c.image.pullPolicy }}
-          command: ["/bin/sh", "-c", "cp -rn /etc/crowdsec/. /mnt/etc-crowdsec/"]
-          securityContext:
-{{ include "bum-common.containerSecurityContext" (dict "readOnlyRootFilesystem" true) | indent 12 }}
-          resources:
-{{ include "bum-common.resources" (dict "requests" (dict "cpu" "10m" "memory" "32Mi" "ephemeral-storage" "32Mi") "limits" (dict "cpu" "100m" "memory" "64Mi" "ephemeral-storage" "128Mi")) | indent 12 }}
-          volumeMounts:
-            - name: etc-crowdsec
-              mountPath: /mnt/etc-crowdsec
+{{ include "bum-common.podSecurityContext" (dict "runAsNonRoot" false "runAsUser" 0 "runAsGroup" 0 "omitFsGroup" true "supplementalGroups" $c.supplementalGroups) | indent 8 }}
       containers:
         - name: crowdsec
           image: {{ printf "%s:%s" $c.image.repository $c.image.tag | quote }}
@@ -119,13 +111,19 @@ spec:
             - containerPort: 6060
               name: metrics
               protocol: TCP
+          # Every start installs the hub collections first, which can take more than a minute on a small VPS
+          startupProbe:
+{{ include "bum-common.probe" (dict "probe" (dict "type" "httpGet" "path" "/health" "port" 8080 "periodSeconds" 5 "failureThreshold" 60) "defaultPort" 8080) | indent 12 }}
           readinessProbe:
-{{ include "bum-common.probe" (dict "probe" (dict "type" "httpGet" "path" "/v1/health" "port" 8080 "initialDelaySeconds" 15 "periodSeconds" 10) "defaultPort" 8080) | indent 12 }}
+{{ include "bum-common.probe" (dict "probe" (dict "type" "httpGet" "path" "/health" "port" 8080 "periodSeconds" 10) "defaultPort" 8080) | indent 12 }}
           livenessProbe:
-{{ include "bum-common.probe" (dict "probe" (dict "type" "exec" "command" (list "cscli" "metrics") "initialDelaySeconds" 30 "periodSeconds" 30) "defaultPort" 8080) | indent 12 }}
+{{ include "bum-common.probe" (dict "probe" (dict "type" "tcpSocket" "port" 8080 "periodSeconds" 30) "defaultPort" 8080) | indent 12 }}
           volumeMounts:
-            - name: etc-crowdsec
+            # Persistent, because it holds the registration with the CrowdSec central API. A lost registration has to
+            # be accepted again by hand in the CrowdSec console. The image fills an empty directory by itself.
+            - name: data
               mountPath: /etc/crowdsec
+              subPath: config
             - name: data
               mountPath: /var/lib/crowdsec/data
             - name: config
@@ -136,9 +134,6 @@ spec:
               mountPath: /var/log
               readOnly: true
       volumes:
-        - name: etc-crowdsec
-          emptyDir:
-            sizeLimit: 128Mi
         - name: data
           persistentVolumeClaim:
             claimName: crowdsec-data-pvc

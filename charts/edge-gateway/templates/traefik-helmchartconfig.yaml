@@ -14,8 +14,6 @@ spec:
     deployment:
       kind: DaemonSet
       {{- if .Values.crowdsec.enabled }}
-      podSecurityContext:
-        fsGroup: 65532
       additionalVolumes:
         - name: crowdsec-bouncer-key
           secret:
@@ -27,9 +25,21 @@ spec:
       - name: crowdsec-bouncer-key
         mountPath: /etc/traefik/crowdsec
         readOnly: true
+    podSecurityContext:
+      fsGroup: 65532
+    # CrowdSec detects attacks from the access logs
+    logs:
+      access:
+        enabled: true
     {{- end }}
+    # Host ports: the old pod has to release 80/443 before its replacement can start
+    updateStrategy:
+      rollingUpdate:
+        maxUnavailable: 1
+        maxSurge: 0
     service:
-      type: ClusterIP
+      spec:
+        type: ClusterIP
     providers:
       kubernetesCRD:
         allowCrossNamespace: {{ $cfg.allowCrossNamespace }}
@@ -39,12 +49,17 @@ spec:
     ports:
       web:
         hostPort: 80
-        redirectTo:
-          port: websecure
+        http:
+          redirections:
+            entryPoint:
+              to: websecure
+              scheme: https
+              permanent: true
       websecure:
         hostPort: 443
-        tls:
-          enabled: true
+        http:
+          tls:
+            enabled: true
     {{- if .Values.crowdsec.enabled }}
     experimental:
       plugins:

@@ -27,15 +27,14 @@ spec:
   version: {{ $op.chartVersion | quote }}
   targetNamespace: {{ $op.namespace }}
   createNamespace: {{ $op.createNamespace }}
-  {{- if or $op.extraEnvVars $sched }}
   valuesContent: |-
-    {{- if $op.extraEnvVars }}
     k8up:
+      skipWithoutAnnotation: {{ $op.skipWithoutAnnotation }}
+      {{- with $op.extraEnvVars }}
       envVars:
-{{ toYaml $op.extraEnvVars | indent 8 }}
-    {{- end }}
+{{ toYaml . | indent 8 }}
+      {{- end }}
     {{- with $sched }}
 {{ . | indent 4 }}
     {{- end }}
-  {{- end }}
 {{- end }}

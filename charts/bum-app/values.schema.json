@@ -32,6 +32,8 @@
       "type": "object",
       "properties": {
         "automountServiceAccountToken": { "type": "boolean" },
+        "enableServiceLinks": { "type": "boolean" },
+        "priorityClassName": { "type": "string" },
         "hostNetwork": { "type": "boolean" },
         "hostIPC": { "type": "boolean" },
         "hostPID": { "type": "boolean" },
@@ -71,6 +73,14 @@
           "type": "string",
           "enum": ["Always", "IfNotPresent", "Never"]
         }
+      }
+    },
+    "imagePullSecrets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": { "name": { "type": "string", "minLength": 1 } }
       }
     },
     "command": { "type": "array", "items": { "type": "string" } },

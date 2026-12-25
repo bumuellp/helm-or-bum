@@ -30,6 +30,7 @@ spec:
 {{ include "bum-common.labels" (dict "context" . "name" "node-exporter") | indent 8 }}
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false
       hostPID: true
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
@@ -47,14 +48,18 @@ spec:
           args:
             - '--path.rootfs=/rootfs'
             - {{ printf "--web.listen-address=:%d" $nePort | quote }}
+            {{- with $ne.extraArgs }}
+{{ toYaml . | indent 12 }}
+            {{- end }}
           resources:
 {{ include "bum-common.resources" $ne.resources | indent 12 }}
           ports:
             - containerPort: {{ $nePort }}
               name: metrics
               protocol: TCP
+          # Not /metrics, which runs all collectors on every check
           readinessProbe:
-{{ include "bum-common.probe" (dict "probe" (dict "type" "httpGet" "path" "/metrics" "port" $nePort "initialDelaySeconds" 10 "periodSeconds" 10) "defaultPort" $nePort) | indent 12 }}
+{{ include "bum-common.probe" (dict "probe" (dict "type" "httpGet" "path" "/" "port" $nePort "initialDelaySeconds" 10 "periodSeconds" 10) "defaultPort" $nePort) | indent 12 }}
           livenessProbe:
 {{ include "bum-common.probe" (dict "probe" (dict "type" "tcpSocket" "port" $nePort "initialDelaySeconds" 20 "periodSeconds" 30) "defaultPort" $nePort) | indent 12 }}
           volumeMounts:

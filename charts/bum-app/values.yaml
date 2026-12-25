@@ -22,6 +22,10 @@ affinity: {}
 
 pod:
   automountServiceAccountToken: false
+  # Kubernetes would otherwise inject variables such as MY_APP_PORT=tcp://... for every Service in the namespace,
+  # which apps with settings of the same name read as their own configuration.
+  enableServiceLinks: false
+  priorityClassName: ""
   hostNetwork: false
   hostIPC: false
   hostPID: false
@@ -33,6 +37,8 @@ pod:
 gpu:
   amdRocm:
     enabled: false
+    # hostIPC, mountKfd and mountDri only work in privileged pods. For non-privileged pods set all three to false and
+    # request the GPU from a device plugin through resources.limits (see README).
     hostIPC: true
     supplementalGroups: []
     hsaOverrideGfxVersion: ""
@@ -44,6 +50,10 @@ image:
   tag: "1.0.0"
   digest: ""
   pullPolicy: Always
+
+imagePullSecrets: []
+# Example:
+#   - name: registry-credentials
 
 command: []
 args: []

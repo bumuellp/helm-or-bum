@@ -8,6 +8,7 @@
 {{- if $enabled }}
 {{- $ret := mergeOverwrite (deepCopy $defSched.retention) (deepCopy (default (dict) $nsSched.retention)) }}
 {{- $backend := mergeOverwrite (deepCopy (default (dict) $defSched.backend)) (deepCopy (default (dict) $nsSched.backend)) }}
+{{- $podSec := mergeOverwrite (deepCopy (default (dict) $defSched.podSecurityContext)) (deepCopy (default (dict) $nsSched.podSecurityContext)) }}
 {{- $failedLimit := $defSched.failedJobsHistoryLimit }}
 {{- if and (hasKey $nsSched "failedJobsHistoryLimit") (not (kindIs "invalid" $nsSched.failedJobsHistoryLimit)) }}{{- $failedLimit = $nsSched.failedJobsHistoryLimit }}{{- end }}
 {{- $successLimit := $defSched.successfulJobsHistoryLimit }}
@@ -25,6 +26,10 @@ spec:
   {{- if $backend }}
   backend:
 {{ toYaml $backend | indent 4 }}
+  {{- end }}
+  {{- with $podSec }}
+  podSecurityContext:
+{{ toYaml . | indent 4 }}
   {{- end }}
   backup:
     schedule: {{ default $defSched.backupCron $nsSched.backupCron | quote }}

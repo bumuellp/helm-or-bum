@@ -34,6 +34,7 @@ spec:
 {{ include "bum-common.labels" (dict "context" . "name" "amdgpu-exporter") | indent 8 }}
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       {{- with $sched }}

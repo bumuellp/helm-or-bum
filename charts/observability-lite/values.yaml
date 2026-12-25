@@ -7,7 +7,7 @@ prometheus:
   nodeRole: ""
   image:
     repository: prom/prometheus
-    tag: v3.14.0
+    tag: v3.16.0
     pullPolicy: Always
   scrapeInterval: 15s
   evaluationInterval: 15s
@@ -30,7 +30,7 @@ grafana:
   nodeRole: ""
   image:
     repository: grafana/grafana
-    tag: 13.2.1
+    tag: 13.3.1
     pullPolicy: Always
   adminUser: admin
   secretName: monitoring-secrets
@@ -69,7 +69,8 @@ loki:
   nodeRole: ""
   image:
     repository: grafana/loki
-    tag: v3.7.7
+    # Loki tags have no leading "v"
+    tag: 3.7.10
     pullPolicy: Always
   retentionPeriod: 336h
   storageSize: 20Gi
@@ -94,7 +95,7 @@ vector:
       path: /var/lib/vector
   image:
     repository: timberio/vector
-    tag: 0.56.0-alpine
+    tag: 0.62.0-alpine
     pullPolicy: Always
   resources:
     requests:
@@ -103,27 +104,32 @@ vector:
       ephemeral-storage: 50Mi
     limits:
       cpu: 200m
-      memory: 100Mi
+      memory: 256Mi
       ephemeral-storage: 200Mi
 
 nodeExporter:
   enabled: true
   nodeRole: all
   port: 9100
+  # Example: --collector.drm adds load and memory metrics of AMD GPUs (node_drm_*)
+  extraArgs: []
   image:
     repository: prom/node-exporter
-    tag: v1.9.0
+    tag: v1.12.1
     pullPolicy: Always
+  # With less CPU a single scrape takes over a second
   resources:
     requests:
       cpu: 10m
-      memory: 15Mi
+      memory: 32Mi
       ephemeral-storage: 20Mi
     limits:
-      cpu: 50m
-      memory: 35Mi
+      cpu: 250m
+      memory: 64Mi
       ephemeral-storage: 50Mi
 
+# docker.io/rocm/amdgpu-exporter does not exist. Set an image of your own, or use the drm collector of the
+# node exporter.
 amdgpuExporter:
   enabled: false
   nodeRole: ""

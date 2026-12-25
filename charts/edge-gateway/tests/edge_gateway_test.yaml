@@ -9,7 +9,7 @@ templates:
   - templates/crowdsec-bouncer.yaml
   - templates/endlessh.yaml
 tests:
-  - it: renders full zero-trust edge gateway stack with Traefik fsGroup 65532, CrowdSec initContainer, and hardened workloads
+  - it: renders full zero-trust edge gateway stack with Traefik 40+ values, persistent CrowdSec config, and hardened workloads
     values:
       - ../ci/full-edge-values.yaml
     asserts:
@@ -24,9 +24,26 @@ tests:
         matchRegex:
           path: spec.valuesContent
           pattern: "defaultMode: 288"
+      - template: templates/traefik-helmchartconfig.yaml
+        matchRegex:
+          path: spec.valuesContent
+          pattern: "service:\\n  spec:\\n    type: ClusterIP"
+      - template: templates/traefik-helmchartconfig.yaml
+        matchRegex:
+          path: spec.valuesContent
+          pattern: "http:\\n      redirections:\\n        entryPoint:\\n          to: websecure"
+      - template: templates/traefik-helmchartconfig.yaml
+        notMatchRegex:
+          path: spec.valuesContent
+          pattern: "redirectTo"
       - template: templates/traefik-middlewares.yaml
         hasDocuments:
           count: 3
+      - template: templates/traefik-middlewares.yaml
+        documentIndex: 2
+        equal:
+          path: spec.plugin.crowdsec.crowdsecMode
+          value: stream
       - template: templates/traefik-tlsstore.yaml
         isKind:
           of: TLSStore
@@ -60,6 +77,18 @@ tests:
           path: spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem
           value: true
       - template: templates/authelia.yaml
+        documentIndex: 2
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: AUTHELIA_SERVER_DISABLE_HEALTHCHECK
+            value: "true"
+      - template: templates/authelia.yaml
+        documentIndex: 2
+        equal:
+          path: spec.template.spec.enableServiceLinks
+          value: false
+      - template: templates/authelia.yaml
         documentIndex: 4
         equal:
           path: spec.routes[0].match
@@ -86,9 +115,31 @@ tests:
           of: StatefulSet
       - template: templates/crowdsec.yaml
         documentIndex: 2
+        notExists:
+          path: spec.template.spec.initContainers
+      - template: templates/crowdsec.yaml
+        documentIndex: 2
         equal:
-          path: spec.template.spec.initContainers[0].name
-          value: init-crowdsec-etc
+          path: spec.template.spec.securityContext.runAsUser
+          value: 0
+      - template: templates/crowdsec.yaml
+        documentIndex: 2
+        equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /health
+      - template: templates/crowdsec.yaml
+        documentIndex: 2
+        contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: data
+            mountPath: /etc/crowdsec
+            subPath: config
+      - template: templates/crowdsec.yaml
+        documentIndex: 0
+        matchRegex:
+          path: data["acquis.yaml"]
+          pattern: "/var/log/containers/endlessh-\\*_security_endlessh-\\*\\.log"
       - template: templates/crowdsec-bouncer.yaml
         contains:
           path: spec.template.spec.containers[0].securityContext.capabilities.drop
@@ -98,9 +149,33 @@ tests:
           path: spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation
           value: false
       - template: templates/endlessh.yaml
+        documentIndex: 0
         equal:
           path: spec.template.spec.containers[0].ports[0].hostPort
           value: 22
+      - template: templates/endlessh.yaml
+        documentIndex: 0
+        equal:
+          path: spec.template.spec.containers[0].args
+          value: ["-port=2222", "-interval_ms=10000", "-logtostderr", "-v=1"]
+      - template: templates/endlessh.yaml
+        documentIndex: 1
+        equal:
+          path: spec.ingress[0].ports[0].port
+          value: 2222
+
+  - it: leaves out the firewall bouncer by default and keeps sites reachable on request while CrowdSec is down
+    set:
+      traefik.middlewares.crowdsecUpdateMaxFailure: -1
+    asserts:
+      - template: templates/crowdsec-bouncer.yaml
+        hasDocuments:
+          count: 0
+      - template: templates/traefik-middlewares.yaml
+        documentIndex: 2
+        equal:
+          path: spec.plugin.crowdsec.updateMaxFailure
+          value: -1
 
   - it: supports http01 non-wildcard certs, authelia.configOverride, and disables crowdsec cleanly in Authelia & Traefik
     set:

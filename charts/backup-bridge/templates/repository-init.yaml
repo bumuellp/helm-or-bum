@@ -1,0 +1,74 @@
+{{- if .Values.repositoryInit.enabled }}
+{{- $r := .Values.repositoryInit -}}
+{{- $fullname := include "bum-common.appFullname" . -}}
+{{- $name := printf "%s-repository-init" $fullname | trunc 63 | trimSuffix "-" -}}
+{{- $bridge := printf "%s.%s.svc.cluster.local" $fullname (include "bum-common.namespace" .) -}}
+{{- $port := int .Values.service.port -}}
+{{- $sched := include "bum-common.scheduling" (dict "nodeRole" .Values.nodeRole "nodeSelector" .Values.nodeSelector "tolerations" .Values.tolerations "affinity" .Values.affinity) -}}
+---
+# Creates the encrypted repository once, before the first scheduled run. Otherwise backup jobs that start at the same
+# time each create it, overwrite each other's keys and leave a repository that nobody can read ("ciphertext
+# verification failed"). On an existing repository the job only checks that it can be opened.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ $name }}
+  namespace: {{ default .Values.k8upOperator.namespace $r.namespace }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" $name) | indent 4 }}
+  annotations:
+{{ include "bum-common.kubeScoreAnnotations" (dict "kind" "Job" "runAsUser" 65532 "runAsGroup" 65532 "extraIgnores" (list "pod-networkpolicy")) | indent 4 }}
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation
+spec:
+  backoffLimit: 5
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+{{ include "bum-common.labels" (dict "context" . "name" $name) | indent 8 }}
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      {{- with $sched }}
+{{ . | indent 6 }}
+      {{- end }}
+      securityContext:
+{{ include "bum-common.podSecurityContext" (dict "runAsUser" 65532 "runAsGroup" 65532 "omitFsGroup" true) | indent 8 }}
+      containers:
+        - name: restic
+          image: {{ printf "%s:%s" $r.image.repository $r.image.tag | quote }}
+          imagePullPolicy: {{ $r.image.pullPolicy }}
+          command:
+            - sh
+            - -c
+            # The NetworkPolicy of the bridge lets a new pod through only a moment after its start
+            - |
+              for _ in $(seq 60); do nc -z "$BRIDGE_HOST" {{ $port }} && break; sleep 2; done
+              restic --no-cache cat config > /dev/null || restic --no-cache init
+          env:
+            - name: BRIDGE_USER
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: {{ .Values.secrets.resticUserKey }}
+            - name: BRIDGE_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: {{ .Values.secrets.resticPassKey }}
+            - name: RESTIC_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: {{ $r.repositoryPasswordKey }}
+            - name: BRIDGE_HOST
+              value: {{ $bridge }}
+            - name: RESTIC_REPOSITORY
+              value: {{ printf "rest:http://$(BRIDGE_USER):$(BRIDGE_PASSWORD)@$(BRIDGE_HOST):%d/" $port }}
+          resources:
+{{ include "bum-common.resources" $r.resources | indent 12 }}
+          securityContext:
+{{ include "bum-common.containerSecurityContext" (dict "readOnlyRootFilesystem" true) | indent 12 }}
+{{- end }}

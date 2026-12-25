@@ -6,13 +6,20 @@ Deploys a hardened Rclone Restic HTTP bridge (`rclone serve restic`) with encryp
 
 In K8up v2 (`k8up.io/v1`), configure Restic REST backends per `Schedule` (e.g. via `zero-trust-namespace`'s `backupSchedule.backend.rest` and `repoPasswordSecretRef`) pointing at `http://<release>.<namespace>.svc.cluster.local:8080/`, with the backup `Secret` present in each scheduled workload namespace.
 
+## Before the First Backup
+
+- **Repository**: schedules that start at the same time must not create the repository in parallel, or nobody can read it afterwards. `repositoryInit.enabled: true` adds a small Job that creates it once and only checks it on later deploys.
+- **Volumes**: `k8upOperator.skipWithoutAnnotation: true` backs up only volumes annotated with `k8up.io/backup: "true"`.
+- **CRDs**: K8up does not ship its CRDs with the Helm chart. Apply `k8up-crd.yaml` of the [matching release](https://github.com/k8up-io/k8up/releases) before resources such as `Schedule`.
+
 ## Required Secrets
 
 Create `backup-secrets` (or customize `secrets.existingSecret`) in the chart's namespace with:
 
 - `RCLONE_RESTIC_USER`
 - `RCLONE_RESTIC_PASS`
-- `RCLONE_CRYPT_PASSWORD` (if using `crypt` remote)
+- `RCLONE_CRYPT_PASSWORD` (if using `crypt` remote): the obscured form, i.e. the output of `rclone obscure <password>`
+- `RESTIC_PASSWORD` (if `repositoryInit.enabled: true`, in the namespace of the Job)
 - `credentials.json` (if `secrets.credentialsFile.enabled: true`)
 
 > **Transport Security Note**: Restic HTTP between K8up jobs and `backup-bridge` runs over cluster-internal `http://` unless TLS certs are mounted; ensure your CNI encrypts pod traffic (e.g. WireGuard or mTLS mesh).

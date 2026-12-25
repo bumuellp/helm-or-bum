@@ -2,11 +2,17 @@
 
 Deploys a zero-trust edge gateway bundle parameterized by `domain`:
 
-- **Traefik**: optional K3s `HelmChartConfig` (with `fsGroup: 65532` and `0440` secret permissions when CrowdSec is enabled), `TLSStore`, and security/ForwardAuth/CrowdSec `Middleware` resources
+- **Traefik**: optional K3s `HelmChartConfig` for the Traefik chart 40+ of K3s 1.36 and newer (with access logs, `fsGroup: 65532` and `0440` secret permissions when CrowdSec is enabled), `TLSStore`, and security/ForwardAuth/CrowdSec `Middleware` resources
 - **Cert-Manager**: optional pinned K3s `HelmChart`s, ACME `ClusterIssuer` (`dns01Webhook` or `http01`), and `Certificate` (wildcard for DNS-01; non-wildcard for HTTP-01)
 - **Authelia**: hardened SSO Deployment (`strategy: Recreate`) + non-root SQLite `PreBackupPod` + `IngressRoute`
-- **CrowdSec**: edge `StatefulSet` LAPI (with writable `/etc/crowdsec` `emptyDir` initialized by `init-crowdsec-etc`) + headless/ClusterIP Services + edge `firewall-bouncer` DaemonSet
-- **Endlessh**: edge SSH tarpit DaemonSet
+- **CrowdSec**: edge `StatefulSet` LAPI with persistent `/etc/crowdsec` + headless/ClusterIP Services. It runs as root without capabilities, because its hub files and the container logs are readable by root only. The `firewall-bouncer` DaemonSet is off by default: CrowdSec publishes no image for it
+- **Endlessh**: edge SSH tarpit DaemonSet + `NetworkPolicy` that keeps it reachable from the internet
+
+## What CrowdSec Sees
+
+The default `crowdsec.acquisYaml` reads `auth.log` and `syslog` of the node plus the container logs of Traefik and Endlessh. Debian 13 writes the two files only when the `rsyslog` package is installed.
+
+If CrowdSec is unreachable, Traefik answers all requests with 403 (`traefik.middlewares.crowdsecUpdateMaxFailure: 0`). Set `-1` if the sites should stay reachable instead.
 
 ## Required Secrets
 

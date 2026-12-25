@@ -119,11 +119,22 @@
         "extraEgressRules": { "type": "array" }
       }
     },
+    "repositoryInit": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "namespace": { "type": "string" },
+        "repositoryPasswordKey": { "type": "string", "minLength": 1 },
+        "image": { "type": "object" },
+        "resources": { "type": "object" }
+      }
+    },
     "k8upOperator": {
       "type": "object",
       "properties": {
         "enabled": { "type": "boolean" },
         "createNamespace": { "type": "boolean" },
+        "skipWithoutAnnotation": { "type": "boolean" },
         "namespace": { "type": "string", "minLength": 1 },
         "helmChartNamespace": { "type": "string", "minLength": 1 },
         "repo": { "type": "string", "minLength": 1 },
