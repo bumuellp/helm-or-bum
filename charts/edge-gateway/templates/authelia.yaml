@@ -117,6 +117,7 @@ spec:
         checksum/config: {{ printf "%s-%s-%s" $domain $a.subdomain $a.configOverride | sha256sum | quote }}
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false
       {{- with $sched }}
 {{ . | indent 6 }}
       {{- end }}
@@ -133,6 +134,9 @@ spec:
           env:
             - name: TZ
               value: {{ $a.timezone | quote }}
+            # The file for "authelia healthcheck" cannot be written to the read-only root filesystem
+            - name: AUTHELIA_SERVER_DISABLE_HEALTHCHECK
+              value: "true"
             - name: AUTHELIA_SESSION_SECRET
               valueFrom:
                 secretKeyRef:

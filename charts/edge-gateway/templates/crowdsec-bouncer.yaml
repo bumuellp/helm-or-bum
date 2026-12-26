@@ -31,6 +31,7 @@ spec:
 {{ include "bum-common.labels" (dict "context" . "name" "crowdsec-firewall-bouncer") | indent 8 }}
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false
       hostNetwork: true
       dnsPolicy: ClusterFirstWithHostNet
       {{- with $sched }}

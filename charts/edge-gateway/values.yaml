@@ -5,6 +5,7 @@ securityNamespace: security
 traefikNamespace: kube-system
 
 traefik:
+  # Uses the value schema of the Traefik chart 40+, which K3s 1.36 and newer ship
   helmChartConfig:
     enabled: false
     nodeRole: edge
@@ -17,6 +18,10 @@ traefik:
     forwardAuthName: authelia-forwardauth
     crowdsecWafName: crowdsec-waf
     crowdsecLapiKeyFile: /etc/traefik/crowdsec/crowdsec-lapi-key
+    # "stream" keeps the ban list in Traefik, "live" asks CrowdSec for every new visitor
+    crowdsecMode: stream
+    # Failed updates after which Traefik blocks all requests; -1 keeps the sites reachable while CrowdSec is down
+    crowdsecUpdateMaxFailure: 0
   tlsStore:
     enabled: true
 
@@ -43,7 +48,8 @@ certManager:
     server: https://acme-v02.api.letsencrypt.org/directory
     privateKeySecretName: letsencrypt-account-key
     solver:
-      type: dns01Webhook # dns01Webhook | http01
+      # dns01Webhook | http01
+      type: dns01Webhook
       http01IngressClass: traefik
       dns01Webhook:
         groupName: acme.example.com
@@ -53,7 +59,8 @@ certManager:
     enabled: true
     name: wildcard-tls
     secretName: wildcard-tls
-    dnsNames: [] # defaults to [<domain>, *.<domain>] for dns01Webhook or [<domain>] for http01
+    # defaults to [<domain>, *.<domain>] for dns01Webhook or [<domain>] for http01
+    dnsNames: []
 
 authelia:
   enabled: true
@@ -61,7 +68,7 @@ authelia:
   nodeRole: ""
   image:
     repository: authelia/authelia
-    tag: "4.39.0"
+    tag: "4.39.28"
     pullPolicy: Always
   timezone: UTC
   secretName: security-secrets
@@ -74,14 +81,15 @@ authelia:
   sqliteBackup:
     enabled: true
     image: keinos/sqlite3:3.47.2
+  # Every password check needs 64 MiB (argon2id) on top of the base load
   resources:
     requests:
       cpu: 20m
-      memory: 50Mi
+      memory: 128Mi
       ephemeral-storage: 50Mi
     limits:
-      cpu: 200m
-      memory: 120Mi
+      cpu: 1000m
+      memory: 512Mi
       ephemeral-storage: 100Mi
   configOverride: ""
 
@@ -93,7 +101,7 @@ crowdsec:
   logDir: /var/log
   image:
     repository: crowdsecurity/crowdsec
-    tag: v1.8.0
+    tag: v1.8.2
     pullPolicy: Always
   collections: >-
     crowdsecurity/linux crowdsecurity/sshd crowdsecurity/traefik
@@ -113,15 +121,33 @@ crowdsec:
       cpu: 300m
       memory: 350Mi
       ephemeral-storage: 500Mi
+  # Rendered as a template. force_inotify also watches files that do not exist yet when CrowdSec starts.
   acquisYaml: |
     filenames:
       - /var/log/auth.log
       - /var/log/syslog
+    force_inotify: true
     labels:
       type: syslog
+    ---
+    filenames:
+      - /var/log/containers/traefik-*_{{ .Values.traefikNamespace }}_traefik-*.log
+    force_inotify: true
+    labels:
+      type: containerd
+      program: traefik
+    ---
+    filenames:
+      - /var/log/containers/endlessh-*_{{ .Values.securityNamespace }}_endlessh-*.log
+    force_inotify: true
+    labels:
+      type: containerd
+      program: endlessh
 
+# CrowdSec publishes no container image for the firewall bouncer. Enable this only with an image of your own, or install
+# the bouncer as a package on the nodes. Without it, blocking happens in Traefik through the CrowdSec middleware.
 crowdsecBouncer:
-  enabled: true
+  enabled: false
   nodeRole: edge
   image:
     repository: crowdsecurity/firewall-bouncer
@@ -148,6 +174,7 @@ endlessh:
     pullPolicy: Always
   hostPort: 22
   containerPort: 2222
+  # Pause in milliseconds between two lines sent to a connected client
   msDelay: 10000
   resources:
     requests:

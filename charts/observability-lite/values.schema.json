@@ -98,6 +98,7 @@
           "enum": ["control-plane", "edge", "all", ""]
         },
         "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
+        "extraArgs": { "type": "array", "items": { "type": "string" } },
         "image": { "type": "object" },
         "resources": { "type": "object" }
       }

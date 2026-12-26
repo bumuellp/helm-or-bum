@@ -35,7 +35,8 @@ secrets:
   existingSecret: backup-secrets
   resticUserKey: RCLONE_RESTIC_USER
   resticPassKey: RCLONE_RESTIC_PASS
-  cryptPasswordEnvVar: RCLONE_CONFIG_REMOTE_CRYPT_PASSWORD
+  # Applies to every crypt remote. RCLONE_CONFIG_<REMOTE>_PASSWORD fails for names with a hyphen (remote-crypt).
+  cryptPasswordEnvVar: RCLONE_CRYPT_PASSWORD
   cryptPasswordKey: RCLONE_CRYPT_PASSWORD
   credentialsFile:
     enabled: false
@@ -82,9 +83,33 @@ networkPolicy:
         - 169.254.0.0/16
   extraEgressRules: []
 
+# One-time creation of the restic repository through the bridge, before the first scheduled backup
+repositoryInit:
+  enabled: false
+  # Defaults to k8upOperator.namespace. Needs secrets.existingSecret there and an entry in
+  # networkPolicy.allowedNamespaces.
+  namespace: ""
+  repositoryPasswordKey: RESTIC_PASSWORD
+  # The image of the K8up operator, so that the repository format matches
+  image:
+    repository: ghcr.io/k8up-io/k8up
+    tag: v2.11.2
+    pullPolicy: Always
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+      ephemeral-storage: 10Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+      ephemeral-storage: 50Mi
+
 k8upOperator:
   enabled: false
   createNamespace: true
+  # Back up only volumes annotated with k8up.io/backup: "true" (K8up's own default is every volume)
+  skipWithoutAnnotation: true
   namespace: k8up-system
   helmChartNamespace: kube-system
   repo: https://k8up-io.github.io/k8up

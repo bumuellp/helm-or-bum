@@ -92,6 +92,7 @@ tests:
       prometheus.enabled: true
       loki.enabled: false
       nodeExporter.port: 9101
+      nodeExporter.extraArgs: ["--collector.drm"]
       vector.lokiEndpointOverride: "http://custom-loki:3100"
       vector.persistence.hostPath.enabled: true
       amdgpuExporter.enabled: true
@@ -107,6 +108,16 @@ tests:
         equal:
           path: spec.ports[0].port
           value: 9101
+      - template: templates/node-exporter.yaml
+        documentIndex: 0
+        contains:
+          path: spec.template.spec.containers[0].args
+          content: --collector.drm
+      - template: templates/node-exporter.yaml
+        documentIndex: 0
+        equal:
+          path: spec.template.spec.containers[0].readinessProbe.httpGet.path
+          value: /
       - template: templates/vector.yaml
         documentIndex: 3
         matchRegex:

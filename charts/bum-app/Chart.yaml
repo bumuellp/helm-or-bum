@@ -2,7 +2,7 @@ apiVersion: v2
 name: bum-app
 description: Universal hardened Kubernetes workload chart (Deployment/StatefulSet/DaemonSet, Service, PVC, ConfigMap, Traefik IngressRoute, and K8up SQLite PreBackupPod).
 type: application
-version: 0.1.0
+version: 0.2.0
 appVersion: "1.0.0"
 dependencies:
   - name: bum-common

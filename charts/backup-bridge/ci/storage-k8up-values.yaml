@@ -19,7 +19,6 @@ secrets:
   existingSecret: backup-secrets
   resticUserKey: RCLONE_RESTIC_USER
   resticPassKey: RCLONE_RESTIC_PASS
-  cryptPasswordEnvVar: RCLONE_CONFIG_STORAGE_CRYPT_PASSWORD
   cryptPasswordKey: RCLONE_CRYPT_PASSWORD
   credentialsFile:
     enabled: true
@@ -35,6 +34,9 @@ networkPolicy:
     - security
     - monitoring
   restrictEgress: true
+
+repositoryInit:
+  enabled: true
 
 k8upOperator:
   enabled: true

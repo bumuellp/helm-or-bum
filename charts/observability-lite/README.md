@@ -6,7 +6,7 @@ Lean, hardened Kubernetes observability stack:
 - **Grafana**: read-only rootfs Deployment (`UID 472`, `strategy: Recreate`), K8up-annotated PVC, optional non-root SQLite `PreBackupPod`, auto-wired Prometheus/Loki datasources, optional Traefik `IngressRoute`
 - **Loki**: single-replica TSDB `StatefulSet` (`UID 10001`) with configurable retention
 - **Vector**: cluster-wide log DaemonSet with dedicated least-privilege `ServiceAccount`/`ClusterRole`, Downward API `VECTOR_SELF_NODE_NAME`, and Loki sink
-- **Node Exporter** & optional **AMDGPU Exporter**: headless-service hardware metrics DaemonSets
+- **Node Exporter** & optional **AMDGPU Exporter**: headless-service hardware metrics DaemonSets. For AMD GPU load and memory, `nodeExporter.extraArgs: [--collector.drm]` is usually enough
 
 ## Required Secrets
 
