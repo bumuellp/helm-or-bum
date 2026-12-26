@@ -53,6 +53,8 @@ spec:
       crowdsecLapiScheme: http
       crowdsecLapiHost: {{ printf "crowdsec.%s.svc.cluster.local:8080" $secNs }}
       crowdsecLapiKeyFile: {{ $mw.crowdsecLapiKeyFile }}
+      crowdsecMode: {{ $mw.crowdsecMode }}
+      updateMaxFailure: {{ int $mw.crowdsecUpdateMaxFailure }}
       updateIntervalSeconds: 60
       defaultDecisionSeconds: 60
 {{- end }}

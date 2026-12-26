@@ -1,0 +1,62 @@
+# Shares an AMD GPU with non-privileged pods as the resource devic.es/amdgpu.
+# Needs a namespace with podSecurityEnforce: privileged.
+fullnameOverride: gpu-device-plugin
+namespaceOverride: device-plugins
+
+workload:
+  kind: DaemonSet
+
+nodeRole: control-plane
+
+pod:
+  priorityClassName: system-node-critical
+
+image:
+  repository: ghcr.io/squat/generic-device-plugin
+  tag: 0.3.0
+
+args:
+  - --device
+  - |
+    name: amdgpu
+    groups:
+      - count: 4
+        paths:
+          - path: /dev/kfd
+          - path: /dev/dri/renderD128
+          - path: /dev/dri/card0
+
+security:
+  runAsNonRoot: false
+  privileged: true
+
+kubeScore:
+  extraIgnores:
+    - container-security-context-privileged
+    - container-security-context-user-group-id
+
+tmpEmptyDir:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 20Mi
+    ephemeral-storage: 10Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi
+    ephemeral-storage: 50Mi
+
+service:
+  enabled: false
+
+persistence:
+  device-plugins:
+    type: hostPath
+    hostPath: /var/lib/kubelet/device-plugins
+    mountPath: /var/lib/kubelet/device-plugins
+  dev:
+    type: hostPath
+    hostPath: /dev
+    mountPath: /dev

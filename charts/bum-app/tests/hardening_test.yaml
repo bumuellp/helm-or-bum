@@ -26,6 +26,18 @@ tests:
           path: spec.template.spec.automountServiceAccountToken
           value: false
       - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.enableServiceLinks
+          value: false
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.imagePullSecrets
+          value:
+            - name: registry-credentials
+      - template: templates/workload.yaml
+        notExists:
+          path: spec.template.spec.priorityClassName
+      - template: templates/workload.yaml
         isNotEmpty:
           path: spec.template.metadata.annotations["checksum/config"]
       - template: templates/workload.yaml
@@ -121,6 +133,37 @@ tests:
             key: node-role.kubernetes.io/edge
             operator: Exists
             effect: NoSchedule
+
+  - it: renders a GPU device plugin as privileged DaemonSet without network Service
+    release:
+      name: gpu-device-plugin
+      namespace: device-plugins
+    values:
+      - ../examples/device-plugin-values.yaml
+    asserts:
+      - template: templates/workload.yaml
+        isKind:
+          of: DaemonSet
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.priorityClassName
+          value: system-node-critical
+      - template: templates/workload.yaml
+        equal:
+          path: spec.template.spec.containers[0].securityContext
+          value:
+            privileged: true
+            readOnlyRootFilesystem: true
+      - template: templates/workload.yaml
+        contains:
+          path: spec.template.spec.volumes
+          content:
+            name: device-plugins
+            hostPath:
+              path: /var/lib/kubelet/device-plugins
+      - template: templates/service.yaml
+        hasDocuments:
+          count: 0
 
   - it: handles replicas 0, digest images, null env, secret defaultMode 288, and hardened initContainers
     release:

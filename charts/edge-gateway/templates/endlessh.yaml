@@ -29,6 +29,7 @@ spec:
 {{ include "bum-common.labels" (dict "context" . "name" "endlessh") | indent 8 }}
     spec:
       automountServiceAccountToken: false
+      enableServiceLinks: false
       {{- with $sched }}
 {{ . | indent 6 }}
       {{- end }}
@@ -40,8 +41,10 @@ spec:
           imagePullPolicy: {{ $e.image.pullPolicy }}
           args:
             - {{ printf "-port=%d" (int $e.containerPort) | quote }}
-            - {{ printf "-msdelay=%d" (int $e.msDelay) | quote }}
+            - {{ printf "-interval_ms=%d" (int $e.msDelay) | quote }}
             - "-logtostderr"
+            # Log every connection, CrowdSec needs the ACCEPT lines
+            - "-v=1"
           securityContext:
 {{ include "bum-common.containerSecurityContext" (dict "readOnlyRootFilesystem" true) | indent 12 }}
           resources:
@@ -51,4 +54,23 @@ spec:
               hostPort: {{ int $e.hostPort }}
               containerPort: {{ int $e.containerPort }}
               protocol: TCP
+---
+# The tarpit has to be reachable from the internet even in a namespace that denies ingress by default
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: endlessh-allow-ingress
+  namespace: {{ $ns }}
+  labels:
+{{ include "bum-common.labels" (dict "context" . "name" "endlessh") | indent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+{{ include "bum-common.selectorLabels" "endlessh" | indent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - port: {{ int $e.containerPort }}
+          protocol: TCP
 {{- end }}

@@ -42,3 +42,6 @@ certManager:
 
 authelia:
   nodeRole: control-plane
+
+crowdsecBouncer:
+  enabled: true

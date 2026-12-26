@@ -103,6 +103,7 @@ spec:
     spec:
       serviceAccountName: vector
       automountServiceAccountToken: true
+      enableServiceLinks: false
       {{- with $sched }}
 {{ . | indent 6 }}
       {{- end }}

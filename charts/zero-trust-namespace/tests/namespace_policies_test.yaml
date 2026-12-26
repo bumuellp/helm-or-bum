@@ -46,6 +46,11 @@ tests:
         equal:
           path: spec.backend.rest.passwordSecretReg.key
           value: RCLONE_RESTIC_PASS
+      - template: templates/k8up-schedules.yaml
+        equal:
+          path: spec.podSecurityContext
+          value:
+            runAsUser: 0
 
   - it: scopes defaultDenyEgress DNS to kube-dns and supports createNamespace false and 0 history limits
     set:
@@ -56,6 +61,8 @@ tests:
           allowPrometheus: false
           backupSchedule:
             enabled: true
+            podSecurityContext:
+              runAsUser: 1000
             failedJobsHistoryLimit: 0
             successfulJobsHistoryLimit: 0
     asserts:
@@ -84,6 +91,10 @@ tests:
           content:
             protocol: UDP
             port: 53
+      - template: templates/k8up-schedules.yaml
+        equal:
+          path: spec.podSecurityContext.runAsUser
+          value: 1000
       - template: templates/k8up-schedules.yaml
         equal:
           path: spec.backup.failedJobsHistoryLimit

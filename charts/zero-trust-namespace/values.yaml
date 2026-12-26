@@ -31,6 +31,10 @@ defaults:
       keepDaily: 7
       keepWeekly: 4
       keepMonthly: 6
+    # Backup jobs run as root to read files of every owner. With the K8up default (UID 65532) they skip private files
+    # (mode 0600) and still report success.
+    podSecurityContext:
+      runAsUser: 0
     # Optional K8up v2 Schedule.spec.backend block (e.g. rest + repoPasswordSecretRef)
     backend: {}
 

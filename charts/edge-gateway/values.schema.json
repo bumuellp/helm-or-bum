@@ -25,7 +25,21 @@
             "crowdsecKeySecretName": { "type": "string" }
           }
         },
-        "middlewares": { "type": "object" },
+        "middlewares": {
+          "type": "object",
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "securityHeadersName": { "type": "string" },
+            "forwardAuthName": { "type": "string" },
+            "crowdsecWafName": { "type": "string" },
+            "crowdsecLapiKeyFile": { "type": "string" },
+            "crowdsecMode": {
+              "type": "string",
+              "enum": ["stream", "live", "none"]
+            },
+            "crowdsecUpdateMaxFailure": { "type": "integer", "minimum": -1 }
+          }
+        },
         "tlsStore": { "type": "object" }
       }
     },
