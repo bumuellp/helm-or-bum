@@ -10,19 +10,38 @@ name: Helm CI & Shift-Left Audit
       - "trivy.yaml"
       - ".trivyignore*"
       - ".github/workflows/helm-ci.yml"
+  # Runs on every pull request, because "Helm Checks" is a required check. Without chart changes the checks are skipped.
   pull_request:
     branches: [main]
-    paths:
-      - "charts/**"
-      - "ct.yaml"
-      - "trivy.yaml"
-      - ".trivyignore*"
-      - ".github/workflows/helm-ci.yml"
 
 permissions:
   contents: read
 
 jobs:
+  changes:
+    name: Detect Chart Changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.detect.outputs.changed }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Compare with the Target Branch
+        id: detect
+        uses: bumuellp/lights-camera-bum-action/detect-changes@e73facb0631e3ca4303a1507524f9a8f2a859c9b # v1
+        with:
+          paths: |
+            charts/**
+            ct.yaml
+            trivy.yaml
+            .trivyignore*
+            .github/workflows/helm-ci.yml
+
   helm-ci:
     uses: bumuellp/lights-camera-bum-action/.github/workflows/helm-ci.yml@5be89c3d76e0162bacd9915266e7d86ee5e46327 # v1.22.2
     with:
@@ -37,3 +56,20 @@ jobs:
         rclone-bridge charts/backup-bridge charts/backup-bridge/ci/storage-k8up-values.yaml
         edge charts/edge-gateway charts/edge-gateway/ci/full-edge-values.yaml
         obs charts/observability-lite charts/observability-lite/ci/full-stack-values.yaml
+    needs: changes
+    if: needs.changes.outputs.changed == 'true'
+
+  # The single result that the branch rule requires: passes if the checks passed or were not needed
+  result:
+    name: Helm Checks
+    needs: [changes, helm-ci]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Evaluate Results
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Change detection and checks: $RESULTS"
+          [[ "$RESULTS" =~ ^success\ (success|skipped)$ ]]
