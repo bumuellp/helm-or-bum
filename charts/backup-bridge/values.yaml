@@ -39,8 +39,8 @@ secrets:
   cryptPasswordEnvVar: RCLONE_CRYPT_PASSWORD
   cryptPasswordKey: RCLONE_CRYPT_PASSWORD
   # More environment variables from existingSecret, e.g. the login of the storage provider:
-  #   - name: RCLONE_B2_ACCOUNT
-  #     key: B2_KEY_ID
+  #   - name: AWS_ACCESS_KEY_ID
+  #     key: S3_ACCESS_KEY_ID
   extraEnv: []
   credentialsFile:
     enabled: false
