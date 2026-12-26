@@ -44,6 +44,15 @@ tests:
                 name: backup-secrets
                 key: RCLONE_CRYPT_PASSWORD
       - template: templates/deployment.yaml
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: RCLONE_B2_KEY
+            valueFrom:
+              secretKeyRef:
+                name: backup-secrets
+                key: B2_APPLICATION_KEY
+      - template: templates/deployment.yaml
         notContains:
           path: spec.template.spec.containers[0].command
           content: "--user"

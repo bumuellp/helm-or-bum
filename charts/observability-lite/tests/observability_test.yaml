@@ -45,6 +45,29 @@ tests:
         documentIndex: 5
         isKind:
           of: PreBackupPod
+      - template: templates/grafana.yaml
+        documentIndex: 6
+        matchRegex:
+          path: data["contact-points.yaml"]
+          pattern: "url: \\$ALERT_WEBHOOK_URL"
+      - template: templates/grafana.yaml
+        documentIndex: 2
+        contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: alerting
+            mountPath: /etc/grafana/provisioning/alerting
+            readOnly: true
+      - template: templates/grafana.yaml
+        documentIndex: 2
+        contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: ALERT_WEBHOOK_URL
+            valueFrom:
+              secretKeyRef:
+                name: monitoring-secrets
+                key: ALERT_WEBHOOK_URL
       - template: templates/loki.yaml
         documentIndex: 2
         isKind:

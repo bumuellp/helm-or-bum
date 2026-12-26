@@ -2,7 +2,7 @@ apiVersion: v2
 name: observability-lite
 description: Lean, hardened Kubernetes observability stack (Prometheus, Grafana, Loki, Vector, Node Exporter, optional AMDGPU Exporter).
 type: application
-version: 0.2.0
+version: 0.3.0
 appVersion: "1.0.0"
 dependencies:
   - name: bum-common

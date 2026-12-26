@@ -38,6 +38,10 @@ secrets:
   # Applies to every crypt remote. RCLONE_CONFIG_<REMOTE>_PASSWORD fails for names with a hyphen (remote-crypt).
   cryptPasswordEnvVar: RCLONE_CRYPT_PASSWORD
   cryptPasswordKey: RCLONE_CRYPT_PASSWORD
+  # More environment variables from existingSecret, e.g. the login of the storage provider:
+  #   - name: RCLONE_B2_ACCOUNT
+  #     key: B2_KEY_ID
+  extraEnv: []
   credentialsFile:
     enabled: false
     key: credentials.json

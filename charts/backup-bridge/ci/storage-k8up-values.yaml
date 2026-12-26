@@ -5,9 +5,7 @@ rclone:
   remote: "storage-crypt:"
   config: |
     [storage]
-    type = s3
-    provider = Other
-    env_auth = true
+    type = b2
 
     [storage-crypt]
     type = crypt
@@ -20,6 +18,11 @@ secrets:
   resticUserKey: RCLONE_RESTIC_USER
   resticPassKey: RCLONE_RESTIC_PASS
   cryptPasswordKey: RCLONE_CRYPT_PASSWORD
+  extraEnv:
+    - name: RCLONE_B2_ACCOUNT
+      key: B2_KEY_ID
+    - name: RCLONE_B2_KEY
+      key: B2_APPLICATION_KEY
   credentialsFile:
     enabled: true
     key: credentials.json

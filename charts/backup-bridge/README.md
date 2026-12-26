@@ -22,6 +22,33 @@ Create `backup-secrets` (or customize `secrets.existingSecret`) in the chart's n
 - `RESTIC_PASSWORD` (if `repositoryInit.enabled: true`, in the namespace of the Job)
 - `credentials.json` (if `secrets.credentialsFile.enabled: true`)
 
+## Storage Providers
+
+`rclone.config` takes any [rclone remote](https://rclone.org/overview/). Keep its login out of the config, which ends up in a ConfigMap: use `secrets.extraEnv` for environment variables, or `secrets.credentialsFile` for a file. Example for Backblaze B2, with an application key that is limited to the bucket:
+
+```yaml
+rclone:
+  remote: "b2-crypt:"
+  config: |
+    [b2]
+    type = b2
+
+    [b2-crypt]
+    type = crypt
+    remote = b2:example-backups
+    filename_encryption = standard
+    directory_name_encryption = true
+
+secrets:
+  extraEnv:
+    - name: RCLONE_B2_ACCOUNT
+      key: B2_KEY_ID
+    - name: RCLONE_B2_KEY
+      key: B2_APPLICATION_KEY
+```
+
+B2 only hides deleted files. Set a lifecycle rule on the bucket, otherwise pruned backups keep using storage.
+
 > **Transport Security Note**: Restic HTTP between K8up jobs and `backup-bridge` runs over cluster-internal `http://` unless TLS certs are mounted; ensure your CNI encrypts pod traffic (e.g. WireGuard or mTLS mesh).
 
 ## Kustomize Note
