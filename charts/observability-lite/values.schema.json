@@ -36,6 +36,23 @@
         "adminUser": { "type": "string" },
         "secretName": { "type": "string" },
         "adminPasswordKey": { "type": "string" },
+        "extraEnv": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "key"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "key": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
+        "alerting": {
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Za-z0-9._-]+\\.ya?ml$" },
+          "additionalProperties": { "type": "object" }
+        },
         "storageSize": { "type": "string" },
         "storageClassName": { "type": "string" },
         "sqliteBackup": { "type": "object" },

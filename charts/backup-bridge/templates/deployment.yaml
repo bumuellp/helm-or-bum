@@ -73,6 +73,13 @@ spec:
                   name: {{ .Values.secrets.existingSecret }}
                   key: {{ .Values.secrets.cryptPasswordKey }}
             {{- end }}
+            {{- range .Values.secrets.extraEnv }}
+            - name: {{ .name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secrets.existingSecret }}
+                  key: {{ .key }}
+            {{- end }}
           ports:
             - containerPort: {{ $port }}
               name: restic-http

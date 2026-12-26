@@ -13,6 +13,20 @@ grafana:
   nodeRole: control-plane
   sqliteBackup:
     enabled: true
+  extraEnv:
+    - name: ALERT_WEBHOOK_URL
+      key: ALERT_WEBHOOK_URL
+  alerting:
+    contact-points.yaml:
+      apiVersion: 1
+      contactPoints:
+        - orgId: 1
+          name: webhook
+          receivers:
+            - uid: webhook
+              type: webhook
+              settings:
+                url: $ALERT_WEBHOOK_URL
   ingressRoute:
     enabled: true
     host: grafana.example.com

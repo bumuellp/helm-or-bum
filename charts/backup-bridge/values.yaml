@@ -38,6 +38,10 @@ secrets:
   # Applies to every crypt remote. RCLONE_CONFIG_<REMOTE>_PASSWORD fails for names with a hyphen (remote-crypt).
   cryptPasswordEnvVar: RCLONE_CRYPT_PASSWORD
   cryptPasswordKey: RCLONE_CRYPT_PASSWORD
+  # More environment variables from existingSecret, e.g. the login of the storage provider:
+  #   - name: AWS_ACCESS_KEY_ID
+  #     key: S3_ACCESS_KEY_ID
+  extraEnv: []
   credentialsFile:
     enabled: false
     key: credentials.json

@@ -55,6 +55,18 @@
         "resticPassKey": { "type": "string", "minLength": 1 },
         "cryptPasswordEnvVar": { "type": "string" },
         "cryptPasswordKey": { "type": "string" },
+        "extraEnv": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "key"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "key": { "type": "string", "minLength": 1 }
+            }
+          }
+        },
         "credentialsFile": {
           "type": "object",
           "properties": {

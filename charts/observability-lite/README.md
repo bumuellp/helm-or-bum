@@ -12,6 +12,10 @@ Lean, hardened Kubernetes observability stack:
 
 - `monitoring-secrets` (or `grafana.secretName`): `GRAFANA_ADMIN_PASSWORD`
 
+## Alerts
+
+`grafana.alerting` takes [alerting provisioning files](https://grafana.com/docs/grafana/latest/alerting/set-up/provision-alerting-resources/file-provisioning/) by file name: rules, contact points and notification policies. Rules refer to the data sources by UID, which Grafana derives from the name: `PBFA97CFB590B2093` (Prometheus) and `P8E80F9AEF21F6940` (Loki). Put receiver addresses and tokens into the Secret, load them with `grafana.extraEnv` and write `$NAME` in the file. See [`ci/full-stack-values.yaml`](ci/full-stack-values.yaml) for an example.
+
 > **Host Firewall Note**: `node-exporter` (default `:9100`) and `amdgpu-exporter` (`:9835`, when enabled) run with `hostNetwork: true`; block these ports on public/edge node firewalls so metrics are only scraped inside your cluster/mesh.
 
 ## Kustomize Note
